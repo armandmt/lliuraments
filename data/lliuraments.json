@@ -1,0 +1,24 @@
+{
+  "practices": [
+    { "id": 1, "title": "Xifres romanes", "dueDate": "2026-10-15" },
+    { "id": 2, "title": "Cadenes de text", "dueDate": "2026-11-20" },
+    { "id": 3, "title": "Fitxers i streams", "dueDate": "2026-12-18" }
+  ],
+  "students": [
+    { "id": 1, "name": "Aitana Ferrer", "group": "2H" },
+    { "id": 2, "name": "Biel Rovira", "group": "2H" },
+    { "id": 3, "name": "Clara Mas", "group": "2H" },
+    { "id": 4, "name": "Dídac Puig", "group": "2H" },
+    { "id": 5, "name": "Ester Solé", "group": "2H" }
+  ],
+  "deliveries": [
+    { "studentId": 1, "practiceId": 1, "date": "2026-10-14" },
+    { "studentId": 1, "practiceId": 2, "date": "2026-11-19" },
+    { "studentId": 2, "practiceId": 1, "date": "2026-10-21" },
+    { "studentId": 3, "practiceId": 1, "date": "2026-10-15" },
+    { "studentId": 3, "practiceId": 2, "date": "2026-11-25" },
+    { "studentId": 4, "practiceId": 2, "date": "2026-11-20" },
+    { "studentId": 5, "practiceId": 1, "date": "2026-10-12" },
+    { "studentId": 5, "practiceId": 2, "date": "2026-11-30" }
+  ]
+}
