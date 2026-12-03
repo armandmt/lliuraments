@@ -10,29 +10,32 @@ Non-goals: authentication, multi-user editing, history/audit trail, export to CS
 
 ```
 lliuraments/
-├── server.js                 # entry point: node:http + node:fs only
+├── server.js                 # entry point: node:http, node:fs, node:path only
 ├── package.json              # "type": "module", scripts: start / test
 ├── data/
-│   └── lliuraments.json      # the teacher's data (created on first run)
+│   └── lliuraments.json      # the teacher's data
 ├── webs/                     # everything the browser loads
 │   ├── index.html
 │   ├── styles.css
-│   ├── app.js                # DOM + fetch glue only, no business rules
-│   └── core/
-│       ├── dates.js          # date parsing/formatting, lateness, days remaining
-│       └── model.js          # the domain: status, totals, percentages, mutations
+│   ├── main.js               # DOM + fetch glue only, no business rules
+│   └── lliuraments.js        # pure logic, shared by the page and the server
 └── tests/
-    ├── core/
-    │   ├── dates.test.js
-    │   └── model.test.js
-    └── server.test.js
+    ├── lliuraments.test.mjs  # pure logic: dates, status, totals, mutations
+    └── api.test.mjs          # createServer on port 0 against a temp data copy
 ```
+
+**Layout note (updated while building T01):** the whole web lives in `webs/` —
+`index.html`, `styles.css`, `main.js` (DOM + fetch glue) and `lliuraments.js`
+(pure logic, imported unchanged by the page, the server and the tests). Nothing
+is served from the repository root: `/`, `/styles.css`, `/main.js` and
+`/lliuraments.js` all resolve inside `webs/`, and any path that would escape
+`webs/` is answered with `404`.
 
 **Why this shape**
 
-- **ES modules everywhere, `"type": "module"` in `package.json`.** `webs/core/*.js` must be importable *unchanged* by both `node --test` and the browser's `<script type="module">`. That is what makes "logic separated from page and server, testable with nothing installed" true rather than aspirational.
-- **`webs/core/` is pure**: no `node:fs`, no `node:http`, no `document`. It takes plain objects and returns plain objects. `server.js` is transport only (parse URL, read body, write JSON, set status); `webs/app.js` is wiring only.
-- **`tests/` sits at the root**, not inside `webs/`, so `webs/` stays exactly "what the browser downloads" and can be served by a static handler without a whitelist hack.
+- **ES modules everywhere, `"type": "module"` in `package.json`.** `webs/lliuraments.js` must be importable *unchanged* by both `node --test` and the browser's `<script type="module">`. That is what makes "logic separated from page and server, testable with nothing installed" true rather than aspirational.
+- **`webs/lliuraments.js` is pure**: no `node:fs`, no `node:http`, no `document`, no `fetch`. It takes plain objects and returns plain objects. `server.js` is transport only (parse URL, read body, write JSON, set status); `webs/main.js` is wiring only.
+- **`tests/` sits at the root**, not inside `webs/`, so `webs/` stays exactly "what the browser downloads" and can be served by a static handler without a whitelist hack. Tests use `node:test` and `node:assert`.
 - **`data/` is outside `webs/`** so nothing under the web root is writable through the server.
 - **No `node_modules`, no lockfile, no bundler, no framework.** `package.json` exists only to provide `npm start` and `npm test`.
 
@@ -70,23 +73,25 @@ Single file, `data/lliuraments.json`, three top-level arrays, integer ids, `YYYY
 
 ## 4. API
 
-All JSON, all under `/api`, all UTF-8. `GET /` and `/styles.css`, `/app.js`, `/core/*` are served as static files from `webs/`; anything else under `/api` that does not match returns `404 { "error": "Not found" }`, and anything that matches but with the wrong method returns `405`.
+All JSON, all under `/api`, all UTF-8. `GET /` and `/styles.css`, `/main.js`, `/lliuraments.js` are served as static files from `webs/`; anything else under `/api` that does not match returns `404 { "error": "Not found" }`, and anything that matches but with the wrong method returns `405`.
 
 | Method | Path | Purpose | Success | Failure |
 |---|---|---|---|---|
 | `GET` | `/api/data` | one snapshot: `practices`, `students`, `deliveries` | `200` | `500` on unreadable/corrupt file |
-| `POST` | `/api/students` | add `{ name, group }` | `201` + full snapshot | `400` blank name |
+| `POST` | `/api/students` | add `{ name, group }` | `200` + full snapshot | `400` blank name |
 | `PUT` | `/api/students/:id` | rename `{ name, group }` | `200` + snapshot | `404` unknown id, `400` blank name |
 | `DELETE` | `/api/students/:id` | remove student **and** its deliveries | `200` + snapshot | `404` unknown id |
-| `POST` | `/api/practices` | add `{ title, dueDate }` | `201` + snapshot | `400` blank title / bad date |
+| `POST` | `/api/practices` | add `{ title, dueDate }` | `200` + snapshot | `400` blank title / bad date |
 | `PUT` | `/api/practices/:id` | edit `{ title, dueDate }` | `200` + snapshot | `404` unknown id, `400` invalid |
 | `DELETE` | `/api/practices/:id` | remove practice **and** its deliveries | `200` + snapshot | `404` unknown id |
-| `POST` | `/api/deliveries` | mark `{ studentId, practiceId, date }` | `201` + snapshot | `404` unknown ids, `409` already marked |
+| `POST` | `/api/deliveries` | mark `{ studentId, practiceId, date }` | `200` + snapshot | `404` unknown ids, `409` already marked |
 | `DELETE` | `/api/deliveries/:studentId/:practiceId` | undo a mark | `200` + snapshot | `404` nothing marked there |
 
 **Decisions worth stating before coding**
 
 - **Every write returns the full snapshot**, not a bare `204`. The client re-renders the whole matrix from the response, so the table can never disagree with the file, and there is no invalidation logic to get wrong.
+- **`server.js` exports `createServer(dataFile)`**, which returns the server without listening; it listens only when run directly, on `PORT` or `3000`, so `tests/api.test.mjs` can start it on port `0` against a temporary copy.
+- **The data file is read on every request and written atomically**: a temporary file first, then a rename, with no copy kept in memory. Bodies over 100 kB are rejected.
 - **`POST /api/deliveries` rejects an existing pair with `409`.** "Once marked it is locked" is enforced on the server, not just by hiding the button in the UI.
 - **Deletes are destructive and confirmed in the UI, not cascaded silently.** Deleting a practice removes its deliveries; the client shows the count that will be lost before sending.
 - **Writes are serialised through one promise chain** (`pending = pending.then(write)`) and the file is written with `fs.promises.writeFile` + `await` before the response is sent. Single user, but a double-click or a stale tab is enough to interleave two read-modify-writes and lose one.
@@ -95,14 +100,15 @@ All JSON, all under `/api`, all UTF-8. `GET /` and `/styles.css`, `/app.js`, `/c
 
 ## 5. Testing strategy
 
-**Automated** — `npm test` runs `node --test tests/`, no dependencies, no browser.
+**Automated** — `npm test` runs `node --test`, no dependencies, no browser.
 
-*`tests/core/dates.test.js`*
+*`tests/lliuraments.test.mjs`* — the pure logic, with `node:test` and `node:assert`:
 - `isLate(date, dueDate)` on the three cases: before, exactly on, and after the deadline (on-the-day is **not** late).
 - `daysLeft(dueDate, today)` with `today` injected as an argument — never read from the clock inside the logic — covering future, today, and overdue.
 - Malformed and empty date strings are rejected rather than throwing.
+- `formatDate` renders a stored `AAAA-MM-DD` value as `DD/MM/AAAA`.
 
-*`tests/core/model.test.js`* — the invariants, with a fixture built by hand:
+*The invariants, with a fixture built by hand:*
 - `statusOf` returns `delivered` / `late` / `pending` correctly, including a delivery whose practice has no `dueDate`.
 - `studentTotals` sums to the number of practices, and returns all-zero for a student with no deliveries.
 - `practiceProgress` percentages: 0 %, 100 %, and a non-round case (`2/3 → 66.7 %`).
@@ -111,11 +117,13 @@ All JSON, all under `/api`, all UTF-8. `GET /` and `/styles.css`, `/app.js`, `/c
 - `markDelivery` on an empty pair succeeds, on an occupied pair fails with `409`, and `undoDelivery` on an empty pair fails with `404`.
 - `validate` rejects blank names/titles and non-`YYYY-MM-DD` dates.
 
-*`tests/server.test.js`* — `node:http` + `node:assert`, with `createServer` on port `0` and `fetch`:
+*`tests/api.test.mjs`* — `createServer(dataFile)` on port `0` with a temporary copy of the data, `node:assert` and `fetch`:
 - `GET /api/data` on a fresh temp file returns the three empty arrays instead of `500`.
 - The full happy path against a temp `data/lliuraments.json`: add student → add practice → mark → undo, asserting the file on disk after each step.
 - `404` for unknown ids, `405` on a wrong method, `400` on invalid bodies (`{}`, blank name, `"2026-13-45"`).
 - **The race check:** fire two `POST /api/deliveries` for the same pair concurrently and assert exactly one is stored.
+- `400` and `404` responses carry `{ "error": ... }` and leave the file unchanged, and a body over 100 kB is rejected with `400`.
+- The suite never writes `data/lliuraments.json`: every test works on its temporary copy.
 - Static serving: `/` and `/styles.css` return `200` with the right `Content-Type`; `/../server.js` and `/package.json` do **not** escape the web root.
 
 **Checked by hand** (cannot be asserted, and should not be mocked)

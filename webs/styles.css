@@ -1,0 +1,182 @@
+/* Lliuraments — styles for the delivery matrix.
+   Colours, spacings and radii are defined once in :root and reused. */
+
+:root {
+  --page-bg: #f1f3f5;
+  --card-bg: #ffffff;
+  --border: #dee2e6;
+  --line: #e9ecef;
+  --text: #212529;
+  --text-muted: #6c757d;
+  --badge-green-bg: #d3f9d8;
+  --badge-green-text: #2b8a3e;
+  --badge-amber-bg: #ffec99;
+  --badge-amber-text: #8a6100;
+  --badge-grey-bg: #e9ecef;
+  --badge-grey-text: #495057;
+  --error-text: #c92a2a;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --radius: 10px;
+  --radius-pill: 999px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+}
+
+body {
+  margin: 0;
+  background: var(--page-bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.4;
+}
+
+header.topbar {
+  background: var(--card-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+header.topbar h1 {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-4);
+  font-size: 1.375rem;
+}
+
+main {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4);
+}
+
+/* Each block is a card. */
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-5);
+}
+
+.card h2 {
+  margin: 0 0 var(--space-4);
+  font-size: 1.125rem;
+}
+
+footer {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 var(--space-4) var(--space-5);
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+/* States */
+.badge {
+  display: inline-block;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge.delivered {
+  background: var(--badge-green-bg);
+  color: var(--badge-green-text);
+}
+
+.badge.late {
+  background: var(--badge-amber-bg);
+  color: var(--badge-amber-text);
+}
+
+.badge.pending {
+  background: var(--badge-grey-bg);
+  color: var(--badge-grey-text);
+}
+
+.date {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Messages */
+.message.loading {
+  color: var(--text-muted);
+}
+
+.message.error {
+  color: var(--error-text);
+  font-weight: 600;
+}
+
+/* The table is the centrepiece: compact rows, one line of content each. */
+.table-scroll {
+  overflow-x: auto;
+}
+
+table.matrix {
+  border-collapse: separate; /* keeps the sticky first column's background */
+  border-spacing: 0;
+  min-width: max-content;
+  width: 100%;
+}
+
+table.matrix th[scope="col"] {
+  max-width: 200px;
+  white-space: normal;
+  text-align: left;
+  vertical-align: bottom;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 2px solid var(--border);
+  font-size: 0.875rem;
+}
+
+table.matrix th[scope="row"],
+table.matrix td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  max-height: 56px;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 0.9375rem;
+}
+
+table.matrix th[scope="row"] {
+  font-weight: 600;
+}
+
+/* The student name column stays fixed while the table scrolls sideways. */
+table.matrix th[scope="col"].student-col,
+table.matrix th[scope="row"] {
+  position: sticky;
+  left: 0;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--card-bg);
+  z-index: 1;
+}
+
+@media (max-width: 600px) {
+  .card {
+    padding: var(--space-4);
+  }
+
+  main {
+    padding: var(--space-4) var(--space-2);
+  }
+}
