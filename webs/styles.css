@@ -159,6 +159,12 @@ table.matrix th[scope="row"] {
   font-weight: 600;
 }
 
+/* The rightmost summary column reads like small caption text on one line. */
+table.matrix td.summary {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
 /* The student name column stays fixed while the table scrolls sideways. */
 table.matrix th[scope="col"].student-col,
 table.matrix th[scope="row"] {

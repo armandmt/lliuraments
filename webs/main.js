@@ -1,6 +1,6 @@
 // DOM and fetch glue only. All business rules live in lliuraments.js.
 
-import { statusOf, formatDate } from "./lliuraments.js";
+import { statusOf, formatDate, studentTotals } from "./lliuraments.js";
 
 // Catalan labels for the end user; the logic layer stays English.
 const STATUS_LABELS = { delivered: "Lliurat", late: "Tard", pending: "Pendent" };
@@ -55,6 +55,11 @@ function renderMatrix(data) {
     }
     headRow.append(th);
   }
+  const summaryHead = document.createElement("th");
+  summaryHead.scope = "col";
+  summaryHead.className = "summary-col";
+  summaryHead.textContent = "Resum";
+  headRow.append(summaryHead);
   const thead = document.createElement("thead");
   thead.append(headRow);
   table.append(thead);
@@ -76,6 +81,11 @@ function renderMatrix(data) {
       const delivery = deliveries.get(`${student.id}|${practice.id}`);
       tr.append(cell(delivery, practice));
     }
+    const totals = studentTotals(data, student.id);
+    const summary = document.createElement("td");
+    summary.className = "summary";
+    summary.textContent = `${totals.handedIn}/${totals.total} · Lliurats: ${totals.delivered} · Tards: ${totals.late} · Pendents: ${totals.pending}`;
+    tr.append(summary);
     tbody.append(tr);
   }
   table.append(tbody);

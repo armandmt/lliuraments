@@ -144,3 +144,8 @@ All JSON, all under `/api`, all UTF-8. `GET /` and `/styles.css`, `/main.js`, `/
 4. **The teacher marks a submission** — clicking an empty cell opens a date picker defaulted to today, and confirming stores the date, locks the cell, and updates every total and percentage in the table.
 5. **The teacher undoes a mark** — clicking a locked cell offers an undo that asks for confirmation first; confirming frees the cell back to pending, cancelling changes nothing, and either way the table and the file stay in agreement.
 6. **The teacher manages the class** — add, rename and delete students and practices from the interface, with the date picker refusing invalid dates, deleting a student or a practice warning how many marks will be lost and then removing them, and new rows and columns appearing in the matrix the moment they are added.
+
+## Tasks
+
+1:[done] T02 — Show per-student delivery totals (`tasks/T02-show-per-student-delivery-totals.md`)
+2:[ready] T03 — Show per-practice progress in the table footer (`tasks/T03-show-per-practice-progress.md`)
