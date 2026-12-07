@@ -20,6 +20,40 @@ const saveButton = document.getElementById("delivery-save");
 const saveError = document.getElementById("save-error");
 let selectedPair;
 let saving = false;
+const undoDialog = document.getElementById("undo-dialog");
+const deleteButton = document.getElementById("undo-delete");
+let undoPair;
+
+document.getElementById("undo-cancel").addEventListener("click", () => undoDialog.close());
+document.getElementById("undo-close").addEventListener("click", () => undoDialog.close());
+undoDialog.addEventListener("close", () => { undoPair = undefined; });
+deleteButton.addEventListener("click", async () => {
+  if (saving || !undoPair) return;
+  const pair = undoPair;
+  saving = true;
+  deleteButton.disabled = true;
+  undoDialog.close();
+  saveError.hidden = true;
+  try {
+    const response = await fetch(`/api/deliveries/${pair.studentId}/${pair.practiceId}`, {
+      method: "DELETE",
+    });
+    if (!response.ok) throw new Error("Undo failed");
+    const data = await response.json();
+    if (!data || !Array.isArray(data.students) ||
+        !Array.isArray(data.practices) || !Array.isArray(data.deliveries)) {
+      throw new Error("Invalid snapshot");
+    }
+    render(data);
+    document.getElementById(`delivery-${pair.studentId}-${pair.practiceId}`)?.focus();
+  } catch {
+    saveError.textContent = "No s'ha pogut desfer el lliurament.";
+    saveError.hidden = false;
+  } finally {
+    saving = false;
+    deleteButton.disabled = false;
+  }
+});
 
 document.getElementById("delivery-cancel").addEventListener("click", () => dialog.close());
 dialog.addEventListener("close", () => { selectedPair = undefined; });
@@ -68,32 +102,39 @@ function cell(delivery, practice, student) {
   const badge = document.createElement("span");
   badge.className = `badge ${status}`;
   badge.textContent = STATUS_LABELS[status];
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = `delivery-${student.id}-${practice.id}`;
+  button.append(badge);
   if (status === "pending") {
-    const button = document.createElement("button");
-    button.type = "button";
     button.className = "pending-action";
     button.setAttribute("aria-label", `${student.name} · ${practice.title} · Pendent`);
-    button.append(badge);
     button.addEventListener("click", () => {
       if (saving) return;
       selectedPair = { studentId: student.id, practiceId: practice.id };
       dateInput.value = todayIsoDate();
       dialog.showModal();
     });
-    td.append(button);
   } else {
-    td.id = `delivery-${student.id}-${practice.id}`;
-    td.tabIndex = -1;
-    td.append(badge);
+    button.className = "delivery-action";
+    button.setAttribute("aria-label", `${student.name} · ${practice.title} · ${STATUS_LABELS[status]} · ${formatDate(delivery.date)}`);
+    button.addEventListener("click", () => {
+      if (saving) return;
+      undoPair = { studentId: student.id, practiceId: practice.id };
+      document.getElementById("undo-details").textContent =
+        `${student.name} · ${practice.title} · ${formatDate(delivery.date)}`;
+      undoDialog.showModal();
+    });
   }
 
   if (delivery) {
-    td.append(document.createTextNode(" "));
+    button.append(document.createTextNode(" "));
     const date = document.createElement("span");
     date.className = "date";
     date.textContent = formatDate(delivery.date);
-    td.append(date);
+    button.append(date);
   }
+  td.append(button);
   return td;
 }
 

@@ -212,3 +212,64 @@ test("wrong methods on /api/deliveries answer 405 without writing", async () => 
     }
   });
 });
+
+test("DELETE returns the full persisted snapshot and removes only the requested mark", async () => {
+  const fixture = JSON.parse(deliveryFixture);
+  fixture.deliveries.push(newDelivery);
+  await withServer(JSON.stringify(fixture), async (base, dataFile) => {
+    const response = await fetch(`${base}/api/deliveries/2/1`, { method: "DELETE" });
+    assert.equal(response.status, 200);
+    const expected = { ...fixture, deliveries: [newDelivery] };
+    assert.deepEqual(await response.json(), expected);
+    assert.deepEqual(JSON.parse(await readFile(dataFile, "utf8")), expected);
+    assert.deepEqual(await (await fetch(`${base}/api/data`)).json(), expected);
+  });
+});
+
+test("DELETE missing pairs and unknown IDs return 404 with byte-for-byte unchanged files", async () => {
+  await withServer(deliveryFixture, async (base, dataFile) => {
+    for (const pair of ["1/1", "999/1", "2/999"]) {
+      const before = await readFile(dataFile);
+      const response = await fetch(`${base}/api/deliveries/${pair}`, { method: "DELETE" });
+      assert.equal(response.status, 404);
+      assert.equal(typeof (await response.json()).error, "string");
+      assert.deepEqual(await readFile(dataFile), before);
+    }
+  });
+});
+
+test("all non-DELETE methods on a delivery pair return 405 without writing", async () => {
+  await withServer(deliveryFixture, async (base, dataFile) => {
+    for (const method of ["GET", "HEAD", "POST", "PUT", "PATCH", "OPTIONS"]) {
+      const response = await fetch(`${base}/api/deliveries/2/1`, { method });
+      assert.equal(response.status, 405);
+      if (method !== "HEAD") assert.equal(typeof (await response.json()).error, "string");
+      assert.equal(await readFile(dataFile, "utf8"), deliveryFixture);
+    }
+  });
+});
+
+test("DELETE rejects request bodies without writing", async () => {
+  await withServer(deliveryFixture, async (base, dataFile) => {
+    for (const body of ["{}", "x".repeat(101 * 1024)]) {
+      const response = await fetch(`${base}/api/deliveries/2/1`, { method: "DELETE", body });
+      assert.equal(response.status, 400);
+      assert.equal(typeof (await response.json()).error, "string");
+      assert.equal(await readFile(dataFile, "utf8"), deliveryFixture);
+    }
+  });
+});
+
+test("concurrent undo requests serialize and do not lose a concurrent POST", async () => {
+  await withServer(deliveryFixture, async (base, dataFile) => {
+    const responses = await Promise.all([
+      fetch(`${base}/api/deliveries/2/1`, { method: "DELETE" }),
+      fetch(`${base}/api/deliveries/2/1`, { method: "DELETE" }),
+      postDelivery(base, JSON.stringify(newDelivery)),
+    ]);
+    assert.deepEqual(responses.slice(0, 2).map((response) => response.status).sort(), [200, 404]);
+    assert.equal(responses[2].status, 200);
+    const stored = JSON.parse(await readFile(dataFile, "utf8"));
+    assert.deepEqual(stored.deliveries, [newDelivery]);
+  });
+});

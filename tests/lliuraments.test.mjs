@@ -10,6 +10,7 @@ import {
   formatPercentage,
   formatDaysLeft,
   markDelivery,
+  undoDelivery,
 } from "../webs/lliuraments.js";
 
 test("statusOf is pending without a delivery", () => {
@@ -219,6 +220,47 @@ const markFixture = () => ({
   students: [{ id: 1, name: "Aitana" }, { id: 2, name: "Biel" }],
   practices: [{ id: 1, title: "A", dueDate: "2026-03-05" }],
   deliveries: [{ studentId: 2, practiceId: 1, date: "2026-03-04" }],
+});
+
+test("undoDelivery removes only the marked pair without mutating frozen input", () => {
+  const data = markFixture();
+  data.practices.push({ id: 2, title: "B" });
+  data.deliveries.push(
+    { studentId: 1, practiceId: 1, date: "2026-03-05" },
+    { studentId: 2, practiceId: 2, date: "2026-03-06" },
+  );
+  const original = structuredClone(data);
+  for (const array of Object.values(data)) {
+    array.forEach(Object.freeze);
+    Object.freeze(array);
+  }
+  Object.freeze(data);
+  const result = undoDelivery(data, Object.freeze({ studentId: 2, practiceId: 1 }));
+  assert.equal(result.ok, true);
+  assert.notEqual(result.data, data);
+  assert.notEqual(result.data.deliveries, data.deliveries);
+  assert.deepEqual(result.data.deliveries, original.deliveries.slice(1));
+  assert.equal(result.data.deliveries[0], data.deliveries[1]);
+  assert.equal(result.data.deliveries[1], data.deliveries[2]);
+  assert.deepEqual(data, original);
+  assert.deepEqual(studentTotals(result.data, 2), {
+    delivered: 1, late: 0, pending: 1, total: 2, handedIn: 1,
+  });
+  assert.deepEqual(practiceProgress(result.data, 1), { handedIn: 1, total: 2, percentage: 50 });
+});
+
+test("undoDelivery rejects empty pairs and unknown IDs without changing input", () => {
+  const data = markFixture();
+  const original = structuredClone(data);
+  for (const payload of [
+    { studentId: 1, practiceId: 1 }, { studentId: 999, practiceId: 1 },
+    { studentId: 2, practiceId: 999 }, {}, null,
+  ]) {
+    const result = undoDelivery(data, payload);
+    assert.equal(result.ok, false);
+    assert.equal(typeof result.error, "string");
+    assert.deepEqual(data, original);
+  }
 });
 
 test("markDelivery adds an immutable delivery without storing status and updates totals", () => {

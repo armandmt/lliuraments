@@ -1,6 +1,21 @@
 // Pure logic shared by the page and the server: no DOM, no fetch, no
 // filesystem. Plain objects in, plain values out.
 
+export function undoDelivery(data, payload) {
+  const { studentId, practiceId } = payload || {};
+  if (!data.students.some((student) => student.id === studentId) ||
+      !data.practices.some((practice) => practice.id === practiceId) ||
+      !data.deliveries.some((delivery) =>
+        delivery.studentId === studentId && delivery.practiceId === practiceId)) {
+    return { ok: false, error: "No delivery marked at this pair" };
+  }
+  return {
+    ok: true,
+    data: { ...data, deliveries: data.deliveries.filter((delivery) =>
+      delivery.studentId !== studentId || delivery.practiceId !== practiceId) },
+  };
+}
+
 export function markDelivery(data, payload) {
   if (
     !payload || typeof payload !== "object" || Array.isArray(payload) ||

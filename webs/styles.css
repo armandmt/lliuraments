@@ -230,12 +230,7 @@ button:focus-visible, input:focus-visible {
   outline-offset: var(--space-1);
 }
 
-table.matrix td[tabindex="-1"]:focus {
-  outline: 2px solid var(--focus);
-  outline-offset: calc(-1 * var(--space-1));
-}
-
-.pending-action {
+.pending-action, .delivery-action {
   padding: 0;
   border: none;
   background: none;
@@ -263,8 +258,14 @@ dialog input, .dialog-actions button {
 
 .dialog-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-4);
+}
+
+.dialog-actions .destructive {
+  color: var(--error-text);
+  border-color: var(--error-text);
 }
 
 .save-error {

@@ -5,7 +5,7 @@
 import { createServer as createHttpServer } from "node:http";
 import { readFile, writeFile, rename, rm, realpath } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { markDelivery } from "./webs/lliuraments.js";
+import { markDelivery, undoDelivery } from "./webs/lliuraments.js";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -73,6 +73,31 @@ async function saveDelivery(res, dataFile, payload) {
 
 async function handle(req, res, dataFile, enqueueWrite) {
   const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+
+  const undoPath = pathname.match(/^\/api\/deliveries\/([^/]+)\/([^/]+)$/);
+  if (undoPath) {
+    if (req.method !== "DELETE") {
+      return sendJson(res, 405, { error: "Method not allowed" });
+    }
+    let size = 0;
+    for await (const chunk of req) size += chunk.length;
+    if (size) return sendJson(res, 400, { error: "Request body must be empty" });
+    return enqueueWrite(async () => {
+      const data = JSON.parse(await readFile(dataFile, "utf8"));
+      const result = undoDelivery(data, {
+        studentId: Number(undoPath[1]), practiceId: Number(undoPath[2]),
+      });
+      if (!result.ok) return sendJson(res, 404, { error: result.error });
+      const temporary = `${dataFile}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(temporary, JSON.stringify(result.data, null, 2) + "\n", { flag: "wx" });
+        await rename(temporary, dataFile);
+      } finally {
+        await rm(temporary, { force: true });
+      }
+      return sendJson(res, 200, result.data);
+    });
+  }
 
   if (pathname === "/api/deliveries") {
     if (req.method !== "POST") {
