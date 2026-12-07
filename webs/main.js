@@ -14,6 +14,16 @@ import {
 const STATUS_LABELS = { delivered: "Lliurat", late: "Tard", pending: "Pendent" };
 
 const content = document.getElementById("matrix-content");
+const dialog = document.getElementById("delivery-dialog");
+const dateInput = document.getElementById("delivery-date");
+const saveButton = document.getElementById("delivery-save");
+const cancelButton = document.getElementById("delivery-cancel");
+const dialogError = document.getElementById("delivery-error");
+
+const SAVE_ERROR = "No s'ha pogut desar el lliurament.";
+
+// The (student, practice) pair waiting for a date, or null when idle.
+let pending = null;
 
 function showMessage(text, kind) {
   const p = document.createElement("p");
@@ -22,22 +32,38 @@ function showMessage(text, kind) {
   content.replaceChildren(p);
 }
 
-function cell(delivery, practice) {
+function cell(student, practice, delivery) {
   const status = statusOf(delivery, practice);
   const td = document.createElement("td");
+
+  if (!delivery) {
+    // An empty cell is the only editable thing here: a button that opens the
+    // date picker. Its accessible name repeats the row and column headers.
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cell-button";
+    button.setAttribute(
+      "aria-label",
+      `${student.name}, ${practice.title}, ${STATUS_LABELS.pending}`,
+    );
+    const badge = document.createElement("span");
+    badge.className = "badge pending";
+    badge.textContent = STATUS_LABELS.pending;
+    button.append(badge);
+    button.addEventListener("click", () => openDialog(student, practice));
+    td.append(button);
+    return td;
+  }
 
   const badge = document.createElement("span");
   badge.className = `badge ${status}`;
   badge.textContent = STATUS_LABELS[status];
   td.append(badge);
-
-  if (delivery) {
-    td.append(document.createTextNode(" "));
-    const date = document.createElement("span");
-    date.className = "date";
-    date.textContent = formatDate(delivery.date);
-    td.append(date);
-  }
+  td.append(document.createTextNode(" "));
+  const date = document.createElement("span");
+  date.className = "date";
+  date.textContent = formatDate(delivery.date);
+  td.append(date);
   return td;
 }
 
@@ -49,6 +75,64 @@ function todayIsoDate() {
   const day = String(now.getDate()).padStart(2, "0");
   return `${now.getFullYear()}-${month}-${day}`;
 }
+
+function openDialog(student, practice) {
+  pending = { studentId: student.id, practiceId: practice.id };
+  dateInput.value = todayIsoDate();
+  dialogError.textContent = "";
+  dialogError.hidden = true;
+  dialog.showModal();
+  dateInput.focus();
+}
+
+function showSaveError() {
+  dialogError.textContent = SAVE_ERROR;
+  dialogError.hidden = false;
+}
+
+async function saveDelivery() {
+  if (!pending) return;
+  let response;
+  try {
+    response = await fetch("/api/deliveries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...pending, date: dateInput.value }),
+    });
+  } catch {
+    showSaveError();
+    return;
+  }
+  if (!response.ok) {
+    showSaveError();
+    return;
+  }
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    data = undefined;
+  }
+  const valid =
+    data &&
+    Array.isArray(data.practices) &&
+    Array.isArray(data.students) &&
+    Array.isArray(data.deliveries);
+  if (!valid) {
+    showSaveError();
+    return;
+  }
+  dialog.close();
+  render(data);
+}
+
+cancelButton.addEventListener("click", () => dialog.close());
+saveButton.addEventListener("click", () => {
+  saveDelivery();
+});
+dialog.addEventListener("close", () => {
+  pending = null;
+});
 
 // Footer cell under one practice: how many handed it in, the percentage and
 // the days left. An overdue practice is marked in red, but the wording still
@@ -116,7 +200,7 @@ function renderMatrix(data) {
     tr.append(name);
     for (const practice of data.practices) {
       const delivery = deliveries.get(`${student.id}|${practice.id}`);
-      tr.append(cell(delivery, practice));
+      tr.append(cell(student, practice, delivery));
     }
     const totals = studentTotals(data, student.id);
     const summary = document.createElement("td");

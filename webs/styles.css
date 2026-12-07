@@ -15,6 +15,8 @@
   --badge-grey-bg: #e9ecef;
   --badge-grey-text: #495057;
   --error-text: #c92a2a;
+  --focus-ring: #1c7ed6;
+  --backdrop: rgba(33, 37, 41, 0.45);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -111,6 +113,96 @@ footer {
   font-size: 0.75rem;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+/* An empty cell is a button with no chrome: only the Pendent badge shows. */
+.cell-button {
+  display: inline-block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cell-button:hover .badge.pending {
+  background: #ced4da;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none;
+}
+
+/* Modal date picker for marking one delivery. */
+.delivery-dialog {
+  width: calc(100% - 2 * var(--space-4));
+  max-width: 360px;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  color: var(--text);
+}
+
+.delivery-dialog::backdrop {
+  background: var(--backdrop);
+}
+
+.delivery-dialog h2 {
+  margin: 0 0 var(--space-4);
+  font-size: 1.125rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+}
+
+.field label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.field input {
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.dialog-actions button {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dialog-actions button.button-primary {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--card-bg);
+  font-weight: 600;
 }
 
 /* Messages */

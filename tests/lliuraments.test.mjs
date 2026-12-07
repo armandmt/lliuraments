@@ -9,6 +9,7 @@ import {
   daysLeft,
   formatPercentage,
   formatDaysLeft,
+  markDelivery,
 } from "../webs/lliuraments.js";
 
 test("statusOf is pending without a delivery", () => {
@@ -190,4 +191,102 @@ test("formatDaysLeft uses the singular, plural, today and overdue wordings", () 
   assert.equal(formatDaysLeft(0), "Venç avui");
   assert.equal(formatDaysLeft(-1), "Retardada 1 dia");
   assert.equal(formatDaysLeft(-5), "Retardada 5 dies");
+});
+
+function deliveryFixture() {
+  return {
+    practices: [
+      { id: 1, title: "A", dueDate: "2026-10-15" },
+      { id: 2, title: "B", dueDate: "2026-11-20" },
+    ],
+    students: [
+      { id: 1, name: "Aitana" },
+      { id: 2, name: "Biel" },
+    ],
+    deliveries: [{ studentId: 1, practiceId: 1, date: "2026-10-14" }],
+  };
+}
+
+test("markDelivery stores a new delivery without mutating the input", () => {
+  const data = deliveryFixture();
+  const before = structuredClone(data);
+  const result = markDelivery(data, { studentId: 2, practiceId: 2, date: "2026-11-19" });
+
+  assert.equal(result.ok, true);
+  assert.equal("status" in result, false);
+  assert.deepEqual(result.data.deliveries, [
+    { studentId: 1, practiceId: 1, date: "2026-10-14" },
+    { studentId: 2, practiceId: 2, date: "2026-11-19" },
+  ]);
+  assert.equal(result.data.deliveries.length, 2);
+  assert.notEqual(result.data, data);
+  assert.notEqual(result.data.deliveries, data.deliveries);
+  assert.deepEqual(data, before);
+});
+
+test("markDelivery rejects a pair that already has a delivery", () => {
+  const data = deliveryFixture();
+  const before = structuredClone(data);
+  const result = markDelivery(data, { studentId: 1, practiceId: 1, date: "2026-10-20" });
+
+  assert.equal(result.ok, false);
+  assert.equal(typeof result.error, "string");
+  assert.deepEqual(data, before);
+});
+
+test("markDelivery rejects an unknown studentId or practiceId", () => {
+  const data = deliveryFixture();
+  const before = structuredClone(data);
+
+  const unknownStudent = markDelivery(data, {
+    studentId: 99,
+    practiceId: 1,
+    date: "2026-10-14",
+  });
+  assert.equal(unknownStudent.ok, false);
+  assert.equal(typeof unknownStudent.error, "string");
+
+  const unknownPractice = markDelivery(data, {
+    studentId: 1,
+    practiceId: 99,
+    date: "2026-10-14",
+  });
+  assert.equal(unknownPractice.ok, false);
+  assert.equal(typeof unknownPractice.error, "string");
+
+  assert.deepEqual(data, before);
+});
+
+test("markDelivery rejects a malformed date and a missing payload", () => {
+  const data = deliveryFixture();
+  const before = structuredClone(data);
+
+  for (const date of ["2026-13-45", "2026-02-31", "2026-3-5", "", undefined]) {
+    const result = markDelivery(data, { studentId: 2, practiceId: 2, date });
+    assert.equal(result.ok, false, `date ${String(date)} was accepted`);
+    assert.equal(typeof result.error, "string");
+  }
+  assert.deepEqual(data, before);
+});
+
+// End-to-end check of the exact footer pattern the page renders, e.g.
+// "Lliurades: 2/3 · 66,7 % · Queden 12 dies", built from the same three
+// helpers main.js uses.
+test("the footer pattern composes from practiceProgress, formatPercentage and formatDaysLeft", () => {
+  const data = {
+    students: [{ id: 1, name: "Aitana" }, { id: 2, name: "Biel" }, { id: 3, name: "Clara" }],
+    practices: [{ id: 1, title: "A", dueDate: "2026-03-17" }],
+    deliveries: [
+      { studentId: 1, practiceId: 1, date: "2026-03-01" },
+      { studentId: 2, practiceId: 1, date: "2026-03-04" },
+    ],
+  };
+  const progress = practiceProgress(data, 1);
+  const days = daysLeft(data.practices[0].dueDate, "2026-03-05");
+  const footer = [
+    `Lliurades: ${progress.handedIn}/${progress.total}`,
+    formatPercentage(progress.percentage),
+    formatDaysLeft(days),
+  ].join(" · ");
+  assert.equal(footer, "Lliurades: 2/3 · 66,7 % · Queden 12 dies");
 });

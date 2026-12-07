@@ -12,6 +12,48 @@ export function statusOf(delivery, practice) {
   return delivery.date > dueDate ? "late" : "delivered";
 }
 
+// Marks one delivery for an empty (student, practice) pair. Returns
+// { ok: true, data } with a new data object whose deliveries array also holds
+// { studentId, practiceId, date }, or { ok: false, error } when the date is not
+// a real "YYYY-MM-DD" day, an id does not exist or the pair is already marked.
+// The input data and every object inside it stay untouched.
+export function markDelivery(data, payload) {
+  const practices = Array.isArray(data && data.practices) ? data.practices : [];
+  const students = Array.isArray(data && data.students) ? data.students : [];
+  const deliveries = Array.isArray(data && data.deliveries) ? data.deliveries : [];
+  const studentId = payload && payload.studentId;
+  const practiceId = payload && payload.practiceId;
+  const date = payload && payload.date;
+
+  if (isoDateToUtc(date) === null) {
+    return { ok: false, error: "Invalid date" };
+  }
+  if (!students.some((student) => student && student.id === studentId)) {
+    return { ok: false, error: "Unknown student" };
+  }
+  if (!practices.some((practice) => practice && practice.id === practiceId)) {
+    return { ok: false, error: "Unknown practice" };
+  }
+  if (
+    deliveries.some(
+      (delivery) =>
+        delivery && delivery.studentId === studentId && delivery.practiceId === practiceId,
+    )
+  ) {
+    return { ok: false, error: "Delivery already marked" };
+  }
+
+  return {
+    ok: true,
+    data: {
+      ...data,
+      practices,
+      students,
+      deliveries: [...deliveries, { studentId, practiceId, date }],
+    },
+  };
+}
+
 // Counts of one student's practices by status, plus the total and how many
 // were handed in at all. delivered + late + pending always equals total.
 export function studentTotals(data, studentId) {

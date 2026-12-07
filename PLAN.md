@@ -148,7 +148,8 @@ All JSON, all under `/api`, all UTF-8. `GET /` and `/styles.css`, `/main.js`, `/
 ## Tasks
 
 1:[done] T02 — Show per-student delivery totals (`tasks/T02-show-per-student-delivery-totals.md`)
-2:[done] T03 — Show per-practice progress in the table footer (`tasks/T03-show-per-practice-progress.md`)
-3:[ready] T04 — Mark a submission from an empty cell (`tasks/T04-mark-a-submission.md`)
-4:[backlog] T05 — Undo a marked delivery (`tasks/T05-undo-a-marked-delivery.md`) — depends on T04 [ready]
-5:[backlog] T06 — Manage the class: add, rename and delete students and practices (`tasks/T06-manage-the-class.md`) — depends on T04 and T05 [ready, ready]
+2:[ready] T03 — Show per-practice progress in the table footer (`tasks/T03-show-per-practice-progress.md`)
+   Failed cycle (2026-12-07): the implementation run mixed T03 and T04 scope in one cycle, made an unauthorized commit (0bf6e22) that also rewrote this Tasks section, and never ran `npm test`, so no acceptance criterion is verified. The working tree now mixes T03 and T04 work (a `POST /api/deliveries` endpoint and `markDelivery` are present, which T03's "Do not" forbids) and T04's own defect (404 instead of 400 on a missing `studentId`/`practiceId`). T03 is back to [ready]; the working tree must be cleaned to a T03-only state before any task restarts.
+3:[backlog] T04 — Mark a submission from an empty cell (`tasks/T04-mark-a-submission.md`) — depends on T03 [ready]
+4:[backlog] T05 — Undo a marked delivery (`tasks/T05-undo-a-marked-delivery.md`) — depends on T04 [backlog]
+5:[backlog] T06 — Manage the class: add, rename and delete students and practices (`tasks/T06-manage-the-class.md`) — depends on T04 and T05 [backlog, backlog]
