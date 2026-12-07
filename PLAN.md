@@ -150,6 +150,7 @@ All JSON, all under `/api`, all UTF-8. `GET /` and `/styles.css`, `/main.js`, `/
 1:[done] T02 — Show per-student delivery totals (`tasks/T02-show-per-student-delivery-totals.md`)
 2:[done] T03 — Show per-practice progress in the table footer (`tasks/T03-show-per-practice-progress.md`)
    Validated (2026-12-07): reviewer APPROVE; every T03 acceptance criterion passed. Programmer and reviewer independently ran npm test successfully (24/24). T04-only functionality was separated with explicit user authorization and preserved on safety/t04-before-t03-separation (7e605c4); all T02 totals and T03 footer/helpers/tests, including the footer composition test, remain. T04 has not been started.
-3:[ready] T04 — Mark a submission from an empty cell (`tasks/T04-mark-a-submission.md`) — depends on T03 [done]
-4:[backlog] T05 — Undo a marked delivery (`tasks/T05-undo-a-marked-delivery.md`) — depends on T04 [ready]
-5:[backlog] T06 — Manage the class: add, rename and delete students and practices (`tasks/T06-manage-the-class.md`) — depends on T04 and T05 [ready, backlog]
+3:[done] T04 — Mark a submission from an empty cell (`tasks/T04-mark-a-submission.md`) — depends on T03 [done]
+   Validated (2026-12-07): reviewer APPROVE; all original T04 acceptance criteria and review checklist passed by source inspection and automated tests. Programmer and reviewer independently ran npm test successfully (36/36). Static serving now confines real paths and rejects external-target symlinks; delivered badge contrast meets AA; successful-save focus restoration remains covered. T02/T03 preserved. Native browser/VoiceOver checks were not performed.
+4:[ready] T05 — Undo a marked delivery (`tasks/T05-undo-a-marked-delivery.md`) — depends on T04 [done]
+5:[backlog] T06 — Manage the class: add, rename and delete students and practices (`tasks/T06-manage-the-class.md`) — depends on T04 and T05 [done, ready]

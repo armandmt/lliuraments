@@ -9,6 +9,7 @@ import {
   daysLeft,
   formatPercentage,
   formatDaysLeft,
+  markDelivery,
 } from "../webs/lliuraments.js";
 
 test("statusOf is pending without a delivery", () => {
@@ -212,4 +213,55 @@ test("the footer pattern composes from practiceProgress, formatPercentage and fo
     formatDaysLeft(days),
   ].join(" · ");
   assert.equal(footer, "Lliurades: 2/3 · 66,7 % · Queden 12 dies");
+});
+
+const markFixture = () => ({
+  students: [{ id: 1, name: "Aitana" }, { id: 2, name: "Biel" }],
+  practices: [{ id: 1, title: "A", dueDate: "2026-03-05" }],
+  deliveries: [{ studentId: 2, practiceId: 1, date: "2026-03-04" }],
+});
+
+test("markDelivery adds an immutable delivery without storing status and updates totals", () => {
+  const data = markFixture();
+  const original = structuredClone(data);
+  for (const array of Object.values(data)) {
+    array.forEach(Object.freeze);
+    Object.freeze(array);
+  }
+  Object.freeze(data);
+  const payload = Object.freeze({ studentId: 1, practiceId: 1, date: "2026-03-06" });
+  const result = markDelivery(data, payload);
+  assert.equal(result.ok, true);
+  assert.notEqual(result.data, data);
+  assert.notEqual(result.data.deliveries, data.deliveries);
+  assert.deepEqual(result.data.deliveries, [...original.deliveries, payload]);
+  assert.deepEqual(data, original);
+  assert.equal(result.data.deliveries[0], data.deliveries[0]);
+  assert.notEqual(result.data.deliveries[1], payload);
+  assert.equal(statusOf(result.data.deliveries[1], data.practices[0]), "late");
+  assert.deepEqual(studentTotals(result.data, 1), {
+    delivered: 0, late: 1, pending: 0, total: 1, handedIn: 1,
+  });
+  assert.deepEqual(practiceProgress(result.data, 1), { handedIn: 2, total: 2, percentage: 100 });
+});
+
+test("markDelivery rejects occupied pairs, unknown or missing IDs and invalid dates unchanged", () => {
+  const data = markFixture();
+  const original = structuredClone(data);
+  const valid = { studentId: 1, practiceId: 1, date: "2026-03-05" };
+  const invalid = [
+    { ...valid, studentId: 2 }, { ...valid, studentId: 999 },
+    { ...valid, practiceId: 999 }, { practiceId: 1, date: valid.date },
+    { studentId: 1, date: valid.date }, { studentId: 1, practiceId: 1 },
+    null, [], {}, { ...valid, studentId: "1" },
+    ...["2026-13-45", "2026-02-29", "2026-04-31", "2026-3-05", "05/03/2026", "", null, 20260305]
+      .map((date) => ({ ...valid, date })),
+  ];
+  for (const payload of invalid) {
+    const result = markDelivery(data, payload);
+    assert.equal(result.ok, false, JSON.stringify(payload));
+    assert.equal(typeof result.error, "string");
+    assert.deepEqual(data, original);
+  }
+  assert.equal(markDelivery(data, { ...valid, date: "2028-02-29" }).ok, true);
 });

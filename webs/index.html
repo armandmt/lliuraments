@@ -18,6 +18,18 @@
     </div>
   </section>
 </main>
+<dialog id="delivery-dialog" class="card" aria-labelledby="delivery-title">
+  <form id="delivery-form">
+    <h2 id="delivery-title">Data de lliurament</h2>
+    <label for="delivery-date">Data de lliurament</label>
+    <input id="delivery-date" name="date" type="date" required>
+    <div class="dialog-actions">
+      <button id="delivery-save" type="submit">Desa</button>
+      <button id="delivery-cancel" type="button">Cancel·la</button>
+    </div>
+  </form>
+</dialog>
+<p id="save-error" class="message error save-error" role="alert" hidden></p>
 <footer>
   <p>Lliuraments — vista de la matriu de lliuraments</p>
 </footer>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,6 +94,121 @@ test("a path that escapes webs/ is not served", async () => {
     for (const path of ["/../server.js", "/..%2Fserver.js", "/package.json"]) {
       const response = await fetch(`${base}${path}`);
       assert.equal(response.status, 404, `${path} was served`);
+    }
+  });
+});
+
+test("static serving confines file and directory symlinks to the real web root", async () => {
+  await withServer("copy", async (base, dataFile) => {
+    const links = await mkdtemp(join(root, "webs", "static-test-"));
+    const url = links.slice(join(root, "webs").length);
+    try {
+      const external = join(dirname(dataFile), "external.js");
+      await writeFile(external, "External content must not be served");
+      await symlink(external, join(links, "external.js"));
+      await symlink(dirname(dataFile), join(links, "external-directory"));
+      await symlink(join(root, "webs", "main.js"), join(links, "internal.js"));
+      for (const path of ["/external.js", "/external-directory/external.js"]) {
+        const response = await fetch(`${base}${url}${path}`);
+        assert.equal(response.status, 404);
+        assert.equal(typeof (await response.json()).error, "string");
+      }
+      const response = await fetch(`${base}${url}/internal.js`);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("Content-Type"), /text\/javascript/);
+      assert.equal(await response.text(), await readFile(join(root, "webs", "main.js"), "utf8"));
+    } finally {
+      await rm(links, { recursive: true, force: true });
+    }
+  });
+});
+
+const deliveryFixture = JSON.stringify({
+  students: [{ id: 1, name: "Aitana" }, { id: 2, name: "Biel" }],
+  practices: [{ id: 1, title: "A", dueDate: "2026-03-05" }],
+  deliveries: [{ studentId: 2, practiceId: 1, date: "2026-03-04" }],
+}, null, 2) + "\n";
+const newDelivery = { studentId: 1, practiceId: 1, date: "2026-03-05" };
+const postDelivery = (base, body) => fetch(`${base}/api/deliveries`, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body,
+});
+
+test("POST /api/deliveries returns and persists the whole updated snapshot", async () => {
+  await withServer(deliveryFixture, async (base, dataFile) => {
+    const response = await postDelivery(base, JSON.stringify(newDelivery));
+    assert.equal(response.status, 200);
+    const expected = JSON.parse(deliveryFixture);
+    expected.deliveries.push(newDelivery);
+    assert.deepEqual(await response.json(), expected);
+    assert.deepEqual(JSON.parse(await readFile(dataFile, "utf8")), expected);
+    assert.deepEqual(await (await fetch(`${base}/api/data`)).json(), expected);
+  });
+});
+
+test("invalid delivery requests return errors without changing any file bytes", async () => {
+  await withServer(deliveryFixture, async (base, dataFile) => {
+    const cases = [
+      [404, { ...newDelivery, studentId: 999 }],
+      [404, { ...newDelivery, practiceId: 999 }],
+      [409, { ...newDelivery, studentId: 2 }],
+      [400, { studentId: 1, practiceId: 1 }],
+      [400, { practiceId: 1, date: newDelivery.date }],
+      [400, { studentId: 1, date: newDelivery.date }],
+      [400, { ...newDelivery, studentId: null }],
+      [400, { ...newDelivery, practiceId: "1" }],
+      ...["2026-13-45", "2026-02-29", "2026-04-31", "2026-3-05", "05/03/2026", "", null]
+        .map((date) => [400, { ...newDelivery, date }]),
+      [400, null], [400, []],
+    ];
+    const bodies = cases.map(([status, body]) => [status, JSON.stringify(body)]);
+    bodies.push([400, ""], [400, "{ broken"],
+      [400, JSON.stringify({ ...newDelivery, padding: "x".repeat(100 * 1024) })]);
+    for (const [status, body] of bodies) {
+      const before = await readFile(dataFile);
+      const response = await postDelivery(base, body);
+      assert.equal(response.status, status, body.slice(0, 100));
+      assert.equal(typeof (await response.json()).error, "string");
+      assert.deepEqual(await readFile(dataFile), before);
+    }
+    // A rejected request does not poison the write queue.
+    assert.equal((await postDelivery(base, JSON.stringify(newDelivery))).status, 200);
+  });
+});
+
+test("concurrent duplicate submissions store exactly one delivery and return 200 and 409", async () => {
+  await withServer(deliveryFixture, async (base, dataFile) => {
+    const responses = await Promise.all([
+      postDelivery(base, JSON.stringify(newDelivery)),
+      postDelivery(base, JSON.stringify(newDelivery)),
+    ]);
+    assert.deepEqual(responses.map((response) => response.status).sort(), [200, 409]);
+    const success = await responses.find((response) => response.status === 200).json();
+    assert.equal(typeof (await responses.find((response) => response.status === 409).json()).error, "string");
+    const stored = JSON.parse(await readFile(dataFile, "utf8"));
+    assert.deepEqual(stored, success);
+    assert.deepEqual(stored.deliveries, [...JSON.parse(deliveryFixture).deliveries, newDelivery]);
+  });
+});
+
+test("concurrent distinct submissions do not lose updates", async () => {
+  const fixture = JSON.parse(deliveryFixture);
+  fixture.deliveries = [];
+  await withServer(JSON.stringify(fixture), async (base, dataFile) => {
+    const responses = await Promise.all([1, 2].map((studentId) =>
+      postDelivery(base, JSON.stringify({ ...newDelivery, studentId }))));
+    assert.deepEqual(responses.map((response) => response.status), [200, 200]);
+    const stored = JSON.parse(await readFile(dataFile, "utf8"));
+    assert.deepEqual(stored.deliveries.map((delivery) => delivery.studentId).sort(), [1, 2]);
+  });
+});
+
+test("wrong methods on /api/deliveries answer 405 without writing", async () => {
+  await withServer(deliveryFixture, async (base, dataFile) => {
+    for (const method of ["GET", "PUT", "DELETE"]) {
+      const response = await fetch(`${base}/api/deliveries`, { method });
+      assert.equal(response.status, 405);
+      assert.equal(typeof (await response.json()).error, "string");
+      assert.equal(await readFile(dataFile, "utf8"), deliveryFixture);
     }
   });
 });

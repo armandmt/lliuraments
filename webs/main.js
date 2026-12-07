@@ -14,6 +14,45 @@ import {
 const STATUS_LABELS = { delivered: "Lliurat", late: "Tard", pending: "Pendent" };
 
 const content = document.getElementById("matrix-content");
+const dialog = document.getElementById("delivery-dialog");
+const dateInput = document.getElementById("delivery-date");
+const saveButton = document.getElementById("delivery-save");
+const saveError = document.getElementById("save-error");
+let selectedPair;
+let saving = false;
+
+document.getElementById("delivery-cancel").addEventListener("click", () => dialog.close());
+dialog.addEventListener("close", () => { selectedPair = undefined; });
+document.getElementById("delivery-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (saving || !selectedPair) return;
+  const payload = { ...selectedPair, date: dateInput.value };
+  saving = true;
+  saveButton.disabled = true;
+  dialog.close();
+  saveError.hidden = true;
+  try {
+    const response = await fetch("/api/deliveries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw new Error("Save failed");
+    const data = await response.json();
+    if (!data || !Array.isArray(data.students) ||
+        !Array.isArray(data.practices) || !Array.isArray(data.deliveries)) {
+      throw new Error("Invalid snapshot");
+    }
+    render(data);
+    document.getElementById(`delivery-${payload.studentId}-${payload.practiceId}`)?.focus();
+  } catch {
+    saveError.textContent = "No s'ha pogut desar el lliurament.";
+    saveError.hidden = false;
+  } finally {
+    saving = false;
+    saveButton.disabled = false;
+  }
+});
 
 function showMessage(text, kind) {
   const p = document.createElement("p");
@@ -22,14 +61,31 @@ function showMessage(text, kind) {
   content.replaceChildren(p);
 }
 
-function cell(delivery, practice) {
+function cell(delivery, practice, student) {
   const status = statusOf(delivery, practice);
   const td = document.createElement("td");
 
   const badge = document.createElement("span");
   badge.className = `badge ${status}`;
   badge.textContent = STATUS_LABELS[status];
-  td.append(badge);
+  if (status === "pending") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pending-action";
+    button.setAttribute("aria-label", `${student.name} · ${practice.title} · Pendent`);
+    button.append(badge);
+    button.addEventListener("click", () => {
+      if (saving) return;
+      selectedPair = { studentId: student.id, practiceId: practice.id };
+      dateInput.value = todayIsoDate();
+      dialog.showModal();
+    });
+    td.append(button);
+  } else {
+    td.id = `delivery-${student.id}-${practice.id}`;
+    td.tabIndex = -1;
+    td.append(badge);
+  }
 
   if (delivery) {
     td.append(document.createTextNode(" "));
@@ -116,7 +172,7 @@ function renderMatrix(data) {
     tr.append(name);
     for (const practice of data.practices) {
       const delivery = deliveries.get(`${student.id}|${practice.id}`);
-      tr.append(cell(delivery, practice));
+      tr.append(cell(delivery, practice, student));
     }
     const totals = studentTotals(data, student.id);
     const summary = document.createElement("td");

@@ -3,8 +3,10 @@
 // response is JSON or a static file served from webs/ only.
 
 import { createServer as createHttpServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import { extname, join, resolve } from "node:path";
+import { readFile, writeFile, rename, rm, realpath } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { markDelivery } from "./webs/lliuraments.js";
+import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The web root: everything the browser may load lives inside webs/.
@@ -40,8 +42,50 @@ function resolveStatic(pathname) {
   return type ? { file, type } : null;
 }
 
-async function handle(req, res, dataFile) {
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size <= 100 * 1024) chunks.push(chunk);
+  }
+  if (size > 100 * 1024) throw new Error("Body too large");
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+async function saveDelivery(res, dataFile, payload) {
+  const data = JSON.parse(await readFile(dataFile, "utf8"));
+  const result = markDelivery(data, payload);
+  if (!result.ok) {
+    const status = result.error === "Unknown student or practice" ? 404
+      : result.error === "Delivery already marked" ? 409 : 400;
+    return sendJson(res, status, { error: result.error });
+  }
+  const temporary = `${dataFile}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, JSON.stringify(result.data, null, 2) + "\n", { flag: "wx" });
+    await rename(temporary, dataFile);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+  return sendJson(res, 200, result.data);
+}
+
+async function handle(req, res, dataFile, enqueueWrite) {
   const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+
+  if (pathname === "/api/deliveries") {
+    if (req.method !== "POST") {
+      return sendJson(res, 405, { error: "Method not allowed" });
+    }
+    let payload;
+    try {
+      payload = await readBody(req);
+    } catch {
+      return sendJson(res, 400, { error: "Invalid request body" });
+    }
+    return enqueueWrite(() => saveDelivery(res, dataFile, payload));
+  }
 
   if (pathname === "/api/data") {
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -70,7 +114,12 @@ async function handle(req, res, dataFile) {
 
   let file;
   try {
-    file = await readFile(target.file);
+    const root = await realpath(WEB_ROOT);
+    const resolved = await realpath(target.file);
+    if (!resolved.startsWith(root + sep)) {
+      return sendJson(res, 404, { error: "Not found" });
+    }
+    file = await readFile(resolved);
   } catch {
     return sendJson(res, 404, { error: "Not found" });
   }
@@ -80,8 +129,14 @@ async function handle(req, res, dataFile) {
 // Returns the server without listening, so tests can start it on port 0
 // against a temporary copy of the data.
 export function createServer(dataFile) {
+  let writes = Promise.resolve();
+  const enqueueWrite = (operation) => {
+    const next = writes.then(operation);
+    writes = next.catch(() => {});
+    return next;
+  };
   return createHttpServer((req, res) => {
-    handle(req, res, dataFile).catch(() => {
+    handle(req, res, dataFile, enqueueWrite).catch(() => {
       if (!res.headersSent) {
         sendJson(res, 500, { error: "Internal server error" });
       } else {

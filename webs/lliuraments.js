@@ -1,6 +1,31 @@
 // Pure logic shared by the page and the server: no DOM, no fetch, no
 // filesystem. Plain objects in, plain values out.
 
+export function markDelivery(data, payload) {
+  if (
+    !payload || typeof payload !== "object" || Array.isArray(payload) ||
+    !Number.isInteger(payload.studentId) || !Number.isInteger(payload.practiceId) ||
+    isoDateToUtc(payload.date) === null
+  ) {
+    return { ok: false, error: "Invalid delivery payload" };
+  }
+  const { studentId, practiceId, date } = payload;
+  if (
+    !data.students.some((student) => student.id === studentId) ||
+    !data.practices.some((practice) => practice.id === practiceId)
+  ) {
+    return { ok: false, error: "Unknown student or practice" };
+  }
+  if (data.deliveries.some((delivery) =>
+    delivery.studentId === studentId && delivery.practiceId === practiceId)) {
+    return { ok: false, error: "Delivery already marked" };
+  }
+  return {
+    ok: true,
+    data: { ...data, deliveries: [...data.deliveries, { studentId, practiceId, date }] },
+  };
+}
+
 // Status of one delivery against its practice. A missing delivery is
 // "pending"; a delivery on or before the due date (or when the practice has
 // no due date) is "delivered"; a later one is "late". Dates are compared as

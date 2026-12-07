@@ -9,12 +9,14 @@
   --text: #212529;
   --text-muted: #6c757d;
   --badge-green-bg: #d3f9d8;
-  --badge-green-text: #2b8a3e;
+  --badge-green-text: #237032;
   --badge-amber-bg: #ffec99;
   --badge-amber-text: #8a6100;
   --badge-grey-bg: #e9ecef;
   --badge-grey-text: #495057;
   --error-text: #c92a2a;
+  --focus: #1864ab;
+  --backdrop: #21252980;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -212,4 +214,61 @@ table.matrix th[scope="row"] {
   main {
     padding: var(--space-4) var(--space-2);
   }
+}
+
+button, input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible, input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: var(--space-1);
+}
+
+table.matrix td[tabindex="-1"]:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: calc(-1 * var(--space-1));
+}
+
+.pending-action {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+dialog.card {
+  max-width: calc(100% - var(--space-5));
+}
+
+dialog::backdrop {
+  background: var(--backdrop);
+}
+
+dialog label, dialog input {
+  display: block;
+  margin-bottom: var(--space-2);
+}
+
+dialog input, .dialog-actions button {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+}
+
+.dialog-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.save-error {
+  max-width: 1280px;
+  margin: 0 auto var(--space-4);
+  padding: 0 var(--space-4);
 }
