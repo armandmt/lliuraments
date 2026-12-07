@@ -1,24 +1,127 @@
 {
   "practices": [
-    { "id": 1, "title": "Xifres romanes", "dueDate": "2026-10-15" },
-    { "id": 2, "title": "Cadenes de text", "dueDate": "2026-11-20" },
-    { "id": 3, "title": "Fitxers i streams", "dueDate": "2026-12-18" }
+    {
+      "id": 1,
+      "title": "Xifres romanes",
+      "dueDate": "2026-10-15"
+    },
+    {
+      "id": 2,
+      "title": "Cadenes de text",
+      "dueDate": "2026-11-20"
+    },
+    {
+      "id": 3,
+      "title": "Fitxers i streams",
+      "dueDate": "2027-12-18"
+    },
+    {
+      "id": 4,
+      "title": "Lectura",
+      "dueDate": "2027-12-23"
+    }
   ],
   "students": [
-    { "id": 1, "name": "Aitana Ferrer", "group": "2H" },
-    { "id": 2, "name": "Biel Rovira", "group": "2H" },
-    { "id": 3, "name": "Clara Mas", "group": "2H" },
-    { "id": 4, "name": "Dídac Puig", "group": "2H" },
-    { "id": 5, "name": "Ester Solé", "group": "2H" }
+    {
+      "id": 1,
+      "name": "Aitana Ferrer",
+      "group": "2H"
+    },
+    {
+      "id": 2,
+      "name": "Biel Rovira",
+      "group": "2H"
+    },
+    {
+      "id": 3,
+      "name": "Clara Mas",
+      "group": "2H"
+    },
+    {
+      "id": 4,
+      "name": "Dídac Puig",
+      "group": "2H"
+    },
+    {
+      "id": 5,
+      "name": "Ester Solé",
+      "group": "2H"
+    },
+    {
+      "id": 6,
+      "name": "Armand",
+      "group": "a"
+    }
   ],
   "deliveries": [
-    { "studentId": 1, "practiceId": 1, "date": "2026-10-14" },
-    { "studentId": 1, "practiceId": 2, "date": "2026-11-19" },
-    { "studentId": 2, "practiceId": 1, "date": "2026-10-21" },
-    { "studentId": 3, "practiceId": 1, "date": "2026-10-15" },
-    { "studentId": 3, "practiceId": 2, "date": "2026-11-25" },
-    { "studentId": 4, "practiceId": 2, "date": "2026-11-20" },
-    { "studentId": 5, "practiceId": 1, "date": "2026-10-12" },
-    { "studentId": 5, "practiceId": 2, "date": "2026-12-30" }
-  ]
+    {
+      "studentId": 1,
+      "practiceId": 1,
+      "date": "2026-10-14"
+    },
+    {
+      "studentId": 1,
+      "practiceId": 2,
+      "date": "2026-11-19"
+    },
+    {
+      "studentId": 2,
+      "practiceId": 1,
+      "date": "2026-10-21"
+    },
+    {
+      "studentId": 3,
+      "practiceId": 1,
+      "date": "2026-10-15"
+    },
+    {
+      "studentId": 3,
+      "practiceId": 2,
+      "date": "2026-11-25"
+    },
+    {
+      "studentId": 4,
+      "practiceId": 2,
+      "date": "2026-11-20"
+    },
+    {
+      "studentId": 5,
+      "practiceId": 1,
+      "date": "2026-10-12"
+    },
+    {
+      "studentId": 5,
+      "practiceId": 2,
+      "date": "2026-12-30"
+    },
+    {
+      "studentId": 6,
+      "practiceId": 1,
+      "date": "2026-12-07"
+    },
+    {
+      "studentId": 6,
+      "practiceId": 2,
+      "date": "2026-12-14"
+    },
+    {
+      "studentId": 6,
+      "practiceId": 3,
+      "date": "2027-06-12"
+    },
+    {
+      "studentId": 6,
+      "practiceId": 4,
+      "date": "2026-12-07"
+    },
+    {
+      "studentId": 1,
+      "practiceId": 3,
+      "date": "2026-12-07"
+    }
+  ],
+  "idCounters": {
+    "students": 6,
+    "practices": 4
+  }
 }

@@ -7,22 +7,28 @@ the task board or the agent setup.
 
 The Spec Driven Development workflow is **opt-in**. It runs only when:
 
-- the user invokes `/next-task`, or
+- the user invokes `/next-task`, `/next-md-task` or `/run-tasks`, or
 - the user explicitly asks to continue developing the tasks (for example
   "continue with the next task").
 
 For ordinary prompts — greetings, questions, debugging help, explaining code,
-small ad-hoc edits — respond normally and **do not touch `docs/tasks.json`**.
+small ad-hoc edits — respond normally and **do not touch `docs/tasks.json` or
+the task statuses in `PLAN.md`**.
 Do not pick a task, do not delegate to the programmer, and do not mark anything
 done unless one of the two triggers above applies.
 
 `/next-task` does exactly **one** task per run. It always stops and reports
 afterwards, even when pending tasks remain.
 
+`/next-md-task` also does exactly **one** task, using `PLAN.md` and `tasks/`
+instead of the JSON board. `/run-tasks` repeats that Markdown workflow, one task
+per cycle, until its stop condition or limit is reached.
+
 ## Source of truth: `docs/tasks.json`
 
-`docs/tasks.json` is the single source of truth for the task list. It is a JSON
-array; the array order is the build order.
+`docs/tasks.json` is the source of truth for the `/next-task` task list. It is a
+JSON array; the array order is the build order. The Markdown workflow uses the
+`## Tasks` section of `PLAN.md` instead.
 
 Every task has these fields:
 
@@ -63,19 +69,57 @@ other fields.
 6. Stop and write the report. Do not skip tasks and never implement more than
    one task.
 
+## The Markdown task workflow
+
+`/next-md-task` follows `.agents/commands/next-md-task.md`:
+
+1. Read `## Tasks` in `PLAN.md`. Reset any interrupted `N:[in progress]` or
+   `N:[in review]` task to `N:[ready]`, then pick the lowest-numbered ready task.
+   If none exists, report it and stop.
+2. Set it to `N:[in progress]` and read only its task file in `tasks/`.
+   Each task specifies its `Goal`, `Context`, `Do not`, `Acceptance criteria`
+   and `Tests`.
+3. Delegate implementation to the programmer, respecting the task's `Do not`
+   section. Set the status to `N:[in review]` and delegate validation of every
+   acceptance criterion and the full `npm test` suite to the reviewer.
+4. On approval, set it to `N:[done]`, promote any `N:[backlog]` task whose
+   dependencies are all done to `N:[ready]`, and make one commit
+   `TXX: <title>`.
+5. On failure, reset it to `N:[ready]`, write the reason below its line, do not
+   commit, and stop.
+
+Only the orchestrator edits the `## Tasks` section of `PLAN.md` in this workflow
+and makes the commit. Its only shell commands are `git status`, `git diff`,
+`git log`, `git add` and `git commit`, run individually, never chained with
+`&&` or `;`.
+
+`/run-tasks` follows this same command once per cycle and re-reads `PLAN.md`
+before and after each cycle. It stops when no ready task remains, a cycle fails,
+or `$ARGUMENTS` tasks have completed (10 by default), then reports completed
+tasks, any failure and the remaining work.
+
 ## Roles
 
 | Role | File | Responsibility |
 |---|---|---|
-| Orchestrator | `.agents/agents/orchestrator.md` | Coordinates the flow, reads the task board, delegates, and is the only role that edits `docs/tasks.json`. Writes no code. |
+| Orchestrator | `.agents/agents/orchestrator.md` | Coordinates the flow, reads the task board, delegates, and is the only role that edits `docs/tasks.json` or the Markdown board's `## Tasks` section in `PLAN.md`. Makes the Markdown workflow's commits. Writes no code. |
 | Programmer | `.agents/agents/programmer.md` | Implements exactly one task with small, dependency-free changes and reports the files it changed. Cannot edit `docs/tasks.json`. |
 | Reviewer | `.agents/agents/reviewer.md` | Verifies every acceptance criterion with evidence, runs the tests, checks for regressions and accessibility, and issues `APPROVE` or `REQUEST CHANGES`. Never edits files. |
 
 Supporting files:
 
 - `.agents/commands/next-task.md` — the `/next-task` command prompt.
+- `.agents/commands/next-md-task.md` — the single Markdown task workflow.
+- `.agents/commands/run-tasks.md` — the bounded Markdown task loop.
 - `.agents/skills/project-design/SKILL.md` — design rules for markup and CSS.
 - `.agents/skills/code-review/SKILL.md` — the review checklist.
+
+## OpenCode configuration
+
+`opencode.json` selects `build` as the default agent and requires approval for
+shell commands matching `git push *`. The three task commands select the
+`orchestrator` agent explicitly. Agent definitions in `.agents/agents/` contain
+their own permissions; the programmer and reviewer run as subagents.
 
 ## Skills
 
@@ -92,6 +136,14 @@ Two skills are available:
 
 ```
 lliuraments/
+├── .agents/                  # agents, commands and project skills
+├── AGENTS.md                 # harness and project instructions
+├── opencode.json             # default agent and project permissions
+├── PLAN.md                   # product plan and Markdown task board
+├── docs/
+│   └── tasks.json            # /next-task JSON board
+├── tasks/
+│   └── TXX-*.md              # Markdown task specifications (T02–T06)
 ├── server.js                 # Node-only HTTP server (node:http, node:fs, ...)
 ├── package.json              # "type": "module"; scripts: start / test
 ├── data/
@@ -103,7 +155,8 @@ lliuraments/
 │   └── lliuraments.js        # pure logic, shared by the page and the server
 └── tests/
     ├── lliuraments.test.mjs  # pure logic
-    └── api.test.mjs          # createServer on port 0, temporary data copy
+    ├── api.test.mjs          # createServer on port 0, temporary data copy
+    └── main.test.mjs         # page handlers/rendering with a minimal DOM double
 ```
 
 - The server is `server.js` at the repository root and uses only Node built-ins.
@@ -116,6 +169,9 @@ lliuraments/
 
 - `npm test` runs `node --test`; there are no dependencies and no browser
   required.
+- `tests/main.test.mjs` runs page code with `node:vm` and a minimal DOM double,
+  and checks interface behaviour and delivered-badge contrast. Native browser
+  and VoiceOver checks are separate; these tests do not replace them.
 - The programmer runs `npm test` before reporting and leaves it green.
 - The reviewer runs `npm test` itself and includes the output in its report.
 - A task is `"done"` only if the test suite passes. A failing test always means
@@ -133,7 +189,7 @@ in Catalan:
 - the agents, the commands, the skills and this `AGENTS.md`;
 - the code, comments, file and folder names, function and variable names;
 - JSON keys, including the fields of `docs/tasks.json`;
-- `docs/tasks.json`, `PLAN.md` and the tasks themselves;
+- `docs/tasks.json`, `PLAN.md` and the task specifications in `tasks/`;
 - commit messages.
 
 Only two things are in Catalan:

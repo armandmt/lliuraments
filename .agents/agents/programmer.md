@@ -26,6 +26,13 @@ permissions:
   - action: skill
     resource: "project-design"
     effect: allow
+  - action: shell
+    resource: "*"
+    effect: ask
+  - action: shell
+    resource: "npm test"
+effect: "allow"
+    
 ---
 
 You implement one task at a time, and only the task you were given. Read its
