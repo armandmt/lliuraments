@@ -148,4 +148,7 @@ All JSON, all under `/api`, all UTF-8. `GET /` and `/styles.css`, `/main.js`, `/
 ## Tasks
 
 1:[done] T02 — Show per-student delivery totals (`tasks/T02-show-per-student-delivery-totals.md`)
-2:[ready] T03 — Show per-practice progress in the table footer (`tasks/T03-show-per-practice-progress.md`)
+2:[done] T03 — Show per-practice progress in the table footer (`tasks/T03-show-per-practice-progress.md`)
+3:[ready] T04 — Mark a submission from an empty cell (`tasks/T04-mark-a-submission.md`)
+4:[backlog] T05 — Undo a marked delivery (`tasks/T05-undo-a-marked-delivery.md`) — depends on T04 [ready]
+5:[backlog] T06 — Manage the class: add, rename and delete students and practices (`tasks/T06-manage-the-class.md`) — depends on T04 and T05 [ready, ready]

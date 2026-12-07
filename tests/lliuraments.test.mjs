@@ -1,7 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { statusOf, formatDate, studentTotals } from "../webs/lliuraments.js";
+import {
+  statusOf,
+  formatDate,
+  studentTotals,
+  practiceProgress,
+  daysLeft,
+  formatPercentage,
+  formatDaysLeft,
+} from "../webs/lliuraments.js";
 
 test("statusOf is pending without a delivery", () => {
   const practice = { id: 1, title: "Xifres romanes", dueDate: "2026-10-15" };
@@ -99,4 +107,87 @@ test("formatDate returns an empty string for empty or malformed values", () => {
   assert.equal(formatDate(null), "");
   assert.equal(formatDate("05-03-2026"), "");
   assert.equal(formatDate("2026-3-5"), "");
+});
+
+test("practiceProgress reports 0 % when nobody handed a practice in", () => {
+  const data = {
+    students: [{ id: 1, name: "Aitana" }, { id: 2, name: "Biel" }],
+    practices: [{ id: 1, title: "A" }],
+    deliveries: [],
+  };
+  assert.deepEqual(practiceProgress(data, 1), {
+    handedIn: 0,
+    total: 2,
+    percentage: 0,
+  });
+});
+
+test("practiceProgress reports 100 % when everybody handed a practice in", () => {
+  const data = {
+    students: [{ id: 1, name: "Aitana" }, { id: 2, name: "Biel" }],
+    practices: [{ id: 1, title: "A" }],
+    deliveries: [
+      { studentId: 1, practiceId: 1, date: "2026-10-14" },
+      { studentId: 2, practiceId: 1, date: "2026-10-15" },
+    ],
+  };
+  assert.deepEqual(practiceProgress(data, 1), {
+    handedIn: 2,
+    total: 2,
+    percentage: 100,
+  });
+});
+
+test("practiceProgress rounds the non-round 2/3 case to one decimal", () => {
+  const data = {
+    students: [{ id: 1, name: "Aitana" }, { id: 2, name: "Biel" }, { id: 3, name: "Clara" }],
+    practices: [{ id: 1, title: "A" }, { id: 2, title: "B" }],
+    deliveries: [
+      { studentId: 1, practiceId: 1, date: "2026-10-14" },
+      { studentId: 2, practiceId: 1, date: "2026-10-21" },
+      { studentId: 3, practiceId: 2, date: "2026-10-15" },
+    ],
+  };
+  assert.deepEqual(practiceProgress(data, 1), {
+    handedIn: 2,
+    total: 3,
+    percentage: 66.7,
+  });
+});
+
+test("practiceProgress is all zeros when there are no students", () => {
+  const data = { students: [], practices: [{ id: 1, title: "A" }], deliveries: [] };
+  assert.deepEqual(practiceProgress(data, 1), {
+    handedIn: 0,
+    total: 0,
+    percentage: 0,
+  });
+});
+
+test("daysLeft counts whole days to a future deadline, on it and past it", () => {
+  assert.equal(daysLeft("2026-03-17", "2026-03-05"), 12);
+  assert.equal(daysLeft("2026-03-05", "2026-03-05"), 0);
+  assert.equal(daysLeft("2026-03-01", "2026-03-05"), -4);
+});
+
+test("daysLeft returns null for a malformed date without throwing", () => {
+  assert.equal(daysLeft("", "2026-03-05"), null);
+  assert.equal(daysLeft(undefined, "2026-03-05"), null);
+  assert.equal(daysLeft("2026-3-5", "2026-03-05"), null);
+  assert.equal(daysLeft("2026-02-31", "2026-03-05"), null);
+  assert.equal(daysLeft("2026-03-05", "avui"), null);
+});
+
+test("formatPercentage writes whole numbers plainly and one decimal with a comma", () => {
+  assert.equal(formatPercentage(0), "0 %");
+  assert.equal(formatPercentage(100), "100 %");
+  assert.equal(formatPercentage(66.7), "66,7 %");
+});
+
+test("formatDaysLeft uses the singular, plural, today and overdue wordings", () => {
+  assert.equal(formatDaysLeft(1), "Queda 1 dia");
+  assert.equal(formatDaysLeft(12), "Queden 12 dies");
+  assert.equal(formatDaysLeft(0), "Venç avui");
+  assert.equal(formatDaysLeft(-1), "Retardada 1 dia");
+  assert.equal(formatDaysLeft(-5), "Retardada 5 dies");
 });

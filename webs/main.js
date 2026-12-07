@@ -1,6 +1,14 @@
 // DOM and fetch glue only. All business rules live in lliuraments.js.
 
-import { statusOf, formatDate, studentTotals } from "./lliuraments.js";
+import {
+  statusOf,
+  formatDate,
+  studentTotals,
+  practiceProgress,
+  daysLeft,
+  formatPercentage,
+  formatDaysLeft,
+} from "./lliuraments.js";
 
 // Catalan labels for the end user; the logic layer stays English.
 const STATUS_LABELS = { delivered: "Lliurat", late: "Tard", pending: "Pendent" };
@@ -30,6 +38,35 @@ function cell(delivery, practice) {
     date.textContent = formatDate(delivery.date);
     td.append(date);
   }
+  return td;
+}
+
+// Today as a "YYYY-MM-DD" string in the teacher's own timezone. Supplying the
+// date is glue; the day arithmetic lives in daysLeft().
+function todayIsoDate() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+// Footer cell under one practice: how many handed it in, the percentage and
+// the days left. An overdue practice is marked in red, but the wording still
+// says "Retardada …", so colour is never the only cue.
+function progressCell(data, practice, today) {
+  const progress = practiceProgress(data, practice.id);
+  const parts = [
+    `Lliurades: ${progress.handedIn}/${progress.total}`,
+    formatPercentage(progress.percentage),
+  ];
+  const days = daysLeft(practice.dueDate, today);
+  const daysText = formatDaysLeft(days);
+  if (daysText) parts.push(daysText);
+
+  const td = document.createElement("td");
+  td.className = "progress";
+  td.textContent = parts.join(" · ");
+  if (days !== null && days < 0) td.classList.add("overdue");
   return td;
 }
 
@@ -89,6 +126,22 @@ function renderMatrix(data) {
     tbody.append(tr);
   }
   table.append(tbody);
+
+  const today = todayIsoDate();
+  const footRow = document.createElement("tr");
+  const progressHead = document.createElement("th");
+  progressHead.scope = "row";
+  progressHead.textContent = "Progrés";
+  footRow.append(progressHead);
+  for (const practice of data.practices) {
+    footRow.append(progressCell(data, practice, today));
+  }
+  const emptySummary = document.createElement("td");
+  emptySummary.className = "summary";
+  footRow.append(emptySummary);
+  const tfoot = document.createElement("tfoot");
+  tfoot.append(footRow);
+  table.append(tfoot);
 
   const scroller = document.createElement("div");
   scroller.className = "table-scroll";

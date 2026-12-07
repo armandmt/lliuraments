@@ -44,6 +44,73 @@ export function studentTotals(data, studentId) {
   };
 }
 
+// How many students handed in one practice, and what share of the class that
+// is. handedIn counts the deliveries for that practice, total is the number of
+// students, and percentage is 0 when there are no students, otherwise rounded
+// to one decimal (2 of 3 becomes 66.7).
+export function practiceProgress(data, practiceId) {
+  const students = Array.isArray(data && data.students) ? data.students : [];
+  const deliveries = Array.isArray(data && data.deliveries) ? data.deliveries : [];
+  const handedIn = deliveries.filter(
+    (delivery) => delivery && delivery.practiceId === practiceId,
+  ).length;
+  const total = students.length;
+  const percentage = total === 0 ? 0 : Math.round((handedIn / total) * 1000) / 10;
+  return { handedIn, total, percentage };
+}
+
+// Whole days from today to the due date; both are "YYYY-MM-DD". Positive when
+// the deadline is in the future, 0 on the deadline and negative once it has
+// passed. A malformed date gives null instead of throwing.
+export function daysLeft(dueDate, today) {
+  const due = isoDateToUtc(dueDate);
+  const from = isoDateToUtc(today);
+  if (due === null || from === null) return null;
+  return Math.round((due - from) / 86400000);
+}
+
+// Milliseconds since the epoch at UTC midnight, or null for a date that is not
+// a real "YYYY-MM-DD" day (wrong format, impossible day like 2026-02-31).
+function isoDateToUtc(isoDate) {
+  if (typeof isoDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+    return null;
+  }
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const time = Date.UTC(year, month - 1, day);
+  if (Number.isNaN(time)) return null;
+  const date = new Date(time);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return time;
+}
+
+// "66.7" becomes "66,7 %"; whole values keep no decimals ("0 %", "100 %").
+export function formatPercentage(percentage) {
+  const value =
+    typeof percentage === "number" && Number.isFinite(percentage) ? percentage : 0;
+  const rounded = Math.round(value * 10) / 10;
+  const text = Number.isInteger(rounded)
+    ? String(rounded)
+    : rounded.toFixed(1).replace(".", ",");
+  return `${text} %`;
+}
+
+// Catalan wording for daysLeft: "Queden 12 dies", "Queda 1 dia", "Venç avui",
+// "Retardada 1 dia" or "Retardada 5 dies". Anything that is not a number (for
+// example a missing due date) gives "".
+export function formatDaysLeft(days) {
+  if (typeof days !== "number" || !Number.isFinite(days)) return "";
+  const whole = Math.trunc(days);
+  if (whole > 0) return whole === 1 ? "Queda 1 dia" : `Queden ${whole} dies`;
+  if (whole === 0) return "Venç avui";
+  return whole === -1 ? "Retardada 1 dia" : `Retardada ${-whole} dies`;
+}
+
 // "2026-03-05" becomes "05/03/2026"; empty or malformed values become "".
 export function formatDate(isoDate) {
   if (typeof isoDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
