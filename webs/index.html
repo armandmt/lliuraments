@@ -17,7 +17,65 @@
       <p class="message loading">Carregant les dades…</p>
     </div>
   </section>
+  <section id="management" class="card" hidden>
+    <h2>Gestió de la classe</h2>
+    <div class="management-forms">
+      <form id="student-add-form">
+        <h3>Nou alumne</h3>
+        <label for="student-name">Nom</label>
+        <input id="student-name" name="name" required>
+        <label for="student-group">Grup</label>
+        <input id="student-group" name="group">
+        <button id="student-add" type="submit">Afegeix l'alumne</button>
+      </form>
+      <form id="practice-add-form">
+        <h3>Nova pràctica</h3>
+        <label for="practice-title">Títol</label>
+        <input id="practice-title" name="title" required>
+        <label for="practice-due-date">Data límit</label>
+        <input id="practice-due-date" name="dueDate" type="date" required>
+        <button id="practice-add" type="submit">Afegeix la pràctica</button>
+      </form>
+    </div>
+  </section>
 </main>
+<dialog id="student-edit-dialog" class="card" aria-labelledby="student-edit-heading">
+  <form id="student-edit-form">
+    <h2 id="student-edit-heading">Reanomena l'alumne</h2>
+    <label for="student-edit-name">Nom</label>
+    <input id="student-edit-name" name="name" required>
+    <label for="student-edit-group">Grup</label>
+    <input id="student-edit-group" name="group">
+    <p id="student-edit-error" class="message error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button id="student-edit-save" type="submit">Desa</button>
+      <button id="student-edit-cancel" type="button">Cancel·la</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="practice-edit-dialog" class="card" aria-labelledby="practice-edit-heading">
+  <form id="practice-edit-form">
+    <h2 id="practice-edit-heading">Edita la pràctica</h2>
+    <label for="practice-edit-title">Títol</label>
+    <input id="practice-edit-title" name="title" required>
+    <label for="practice-edit-due-date">Data límit</label>
+    <input id="practice-edit-due-date" name="dueDate" type="date" required>
+    <p id="practice-edit-error" class="message error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button id="practice-edit-save" type="submit">Desa</button>
+      <button id="practice-edit-cancel" type="button">Cancel·la</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="member-delete-dialog" class="card" aria-labelledby="member-delete-heading" aria-describedby="member-delete-details member-delete-warning">
+  <h2 id="member-delete-heading">Esborra</h2>
+  <p id="member-delete-details"></p>
+  <p id="member-delete-warning">Aquesta acció no es pot desfer.</p>
+  <div class="dialog-actions">
+    <button id="member-delete-confirm" class="destructive" type="button">Esborra</button>
+    <button id="member-delete-cancel" type="button" autofocus>Cancel·la</button>
+  </div>
+</dialog>
 <dialog id="delivery-dialog" class="card" aria-labelledby="delivery-title">
   <form id="delivery-form">
     <h2 id="delivery-title">Data de lliurament</h2>

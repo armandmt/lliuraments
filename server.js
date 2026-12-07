@@ -5,7 +5,8 @@
 import { createServer as createHttpServer } from "node:http";
 import { readFile, writeFile, rename, rm, realpath } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { markDelivery, undoDelivery } from "./webs/lliuraments.js";
+import { markDelivery, undoDelivery, addStudent, renameStudent, deleteStudent,
+  addPractice, editPractice, deletePractice } from "./webs/lliuraments.js";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -73,6 +74,48 @@ async function saveDelivery(res, dataFile, payload) {
 
 async function handle(req, res, dataFile, enqueueWrite) {
   const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+
+  const memberPath = pathname.match(/^\/api\/(students|practices)(?:\/([^/]+))?$/);
+  if (memberPath) {
+    const [, collection, id] = memberPath;
+    const mutations = collection === "students"
+      ? { POST: addStudent, PUT: renameStudent, DELETE: deleteStudent }
+      : { POST: addPractice, PUT: editPractice, DELETE: deletePractice };
+    const allowed = id === undefined ? req.method === "POST"
+      : req.method === "PUT" || req.method === "DELETE";
+    if (!allowed) return sendJson(res, 405, { error: "Method not allowed" });
+    let payload;
+    try {
+      if (req.method === "DELETE") {
+        let size = 0;
+        for await (const chunk of req) size += chunk.length;
+        if (size) throw new Error("Request body must be empty");
+        payload = {};
+      } else {
+        payload = await readBody(req);
+        if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+          throw new Error("Invalid request body");
+        }
+      }
+    } catch {
+      return sendJson(res, 400, { error: "Invalid request body" });
+    }
+    if (id !== undefined) payload = { ...payload, id: Number(id) };
+    return enqueueWrite(async () => {
+      const data = JSON.parse(await readFile(dataFile, "utf8"));
+      const result = mutations[req.method](data, payload);
+      if (!result.ok) return sendJson(res, result.error === "Unknown id" ? 404 : 400,
+        { error: result.error });
+      const temporary = `${dataFile}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(temporary, JSON.stringify(result.data, null, 2) + "\n", { flag: "wx" });
+        await rename(temporary, dataFile);
+      } finally {
+        await rm(temporary, { force: true });
+      }
+      return sendJson(res, 200, result.data);
+    });
+  }
 
   const undoPath = pathname.match(/^\/api\/deliveries\/([^/]+)\/([^/]+)$/);
   if (undoPath) {

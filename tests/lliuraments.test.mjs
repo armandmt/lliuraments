@@ -11,6 +11,8 @@ import {
   formatDaysLeft,
   markDelivery,
   undoDelivery,
+  addStudent, renameStudent, deleteStudent, addPractice, editPractice, deletePractice,
+  deletionCount,
 } from "../webs/lliuraments.js";
 
 test("statusOf is pending without a delivery", () => {
@@ -306,4 +308,87 @@ test("markDelivery rejects occupied pairs, unknown or missing IDs and invalid da
     assert.deepEqual(data, original);
   }
   assert.equal(markDelivery(data, { ...valid, date: "2028-02-29" }).ok, true);
+});
+
+function freezeDeep(value) {
+  if (value && typeof value === "object") {
+    Object.values(value).forEach(freezeDeep);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+for (const [collection, add, edit, remove, payload, foreignKey] of [
+  ["students", addStudent, renameStudent, deleteStudent, { name: " New ", group: " A " }, "studentId"],
+  ["practices", addPractice, editPractice, deletePractice, { title: " New ", dueDate: "2028-02-29" }, "practiceId"],
+]) {
+  test(`${collection}: immutable CRUD, cascades and high-water nonreuse through deletion and serialization`, () => {
+    const data = freezeDeep(markFixture());
+    const before = structuredClone(data);
+    const added = add(data, freezeDeep(payload));
+    assert.equal(added.ok, true);
+    const high = Math.max(...data[collection].map((item) => item.id));
+    assert.equal(added.data[collection].at(-1).id, high + 1);
+    assert.deepEqual(added.data.idCounters, { students: collection === "students" ? 3 : 2,
+      practices: collection === "practices" ? 2 : 1 });
+    const edited = edit(freezeDeep(added.data), { ...payload, id: high + 1 });
+    assert.equal(edited.ok, true);
+    assert.deepEqual(edited.data.idCounters, added.data.idCounters);
+    let remaining = remove(freezeDeep(edited.data), { id: high + 1 }).data;
+    assert.equal(add(remaining, payload).data[collection].at(-1).id, high + 2);
+    for (const item of [...remaining[collection]]) {
+      const count = deletionCount(remaining, collection, item.id);
+      const previousCount = remaining.deliveries.length;
+      remaining = remove(freezeDeep(remaining), { id: item.id }).data;
+      assert.equal(remaining.deliveries.length, previousCount - count);
+      assert.equal(remaining.deliveries.some((delivery) => delivery[foreignKey] === item.id), false);
+    }
+    remaining = JSON.parse(JSON.stringify(remaining));
+    assert.equal(add(remaining, payload).data[collection][0].id, high + 2);
+    assert.deepEqual(data, before);
+    // A legacy maximum must be captured even when the FIRST write deletes it.
+    const legacy = remove(data, { id: high }).data;
+    assert.equal(add(legacy, payload).data[collection].at(-1).id, high + 1);
+    const elevated = { ...data, idCounters: { students: 40, practices: 50 } };
+    assert.equal(add(freezeDeep(elevated), payload).data[collection].at(-1).id,
+      elevated.idCounters[collection] + 1);
+    const lowCounters = freezeDeep({ ...data, idCounters: { students: 0, practices: 0 } });
+    assert.equal(add(lowCounters, payload).data[collection].at(-1).id, high + 1);
+  });
+
+  test(`${collection}: rejects unknown IDs and invalid values without changing nested inputs`, () => {
+    const data = freezeDeep(markFixture());
+    const original = structuredClone(data);
+    const field = collection === "students" ? "name" : "title";
+    const invalid = [null, {}, { ...payload, [field]: " \t " }, { ...payload, [field]: 42 }];
+    if (collection === "practices") {
+      for (const dueDate of ["2026-13-45", "2026-02-29", "2026-04-31", "", undefined]) {
+        invalid.push({ ...payload, dueDate });
+      }
+    } else invalid.push({ ...payload, group: 42 });
+    for (const values of invalid) {
+      for (const result of [add(data, values), edit(data, { ...values, id: 1 })]) {
+        assert.equal(result.ok, false);
+        assert.equal(typeof result.error, "string");
+        assert.deepEqual(data, original);
+      }
+    }
+    for (const mutate of [edit, remove]) {
+      const result = mutate(data, { ...payload, id: 999 });
+      assert.equal(result.ok, false);
+      assert.equal(typeof result.error, "string");
+      assert.deepEqual(data, original);
+    }
+  });
+}
+
+test("editing a deadline reclassifies existing deliveries without rewriting marks", () => {
+  const data = freezeDeep(markFixture());
+  const changed = editPractice(data, { id: 1, title: "A", dueDate: "2026-03-03" }).data;
+  assert.equal(changed.deliveries, data.deliveries);
+  assert.equal(studentTotals(data, 2).delivered, 1);
+  assert.equal(studentTotals(changed, 2).late, 1);
+  const marked = markDelivery(changed, { studentId: 1, practiceId: 1, date: "2026-03-03" }).data;
+  assert.deepEqual(marked.idCounters, changed.idCounters);
+  assert.deepEqual(undoDelivery(marked, { studentId: 1, practiceId: 1 }).data.idCounters, changed.idCounters);
 });

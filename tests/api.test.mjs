@@ -138,6 +138,7 @@ test("POST /api/deliveries returns and persists the whole updated snapshot", asy
     const response = await postDelivery(base, JSON.stringify(newDelivery));
     assert.equal(response.status, 200);
     const expected = JSON.parse(deliveryFixture);
+    expected.idCounters = { students: 2, practices: 1 };
     expected.deliveries.push(newDelivery);
     assert.deepEqual(await response.json(), expected);
     assert.deepEqual(JSON.parse(await readFile(dataFile, "utf8")), expected);
@@ -219,7 +220,7 @@ test("DELETE returns the full persisted snapshot and removes only the requested 
   await withServer(JSON.stringify(fixture), async (base, dataFile) => {
     const response = await fetch(`${base}/api/deliveries/2/1`, { method: "DELETE" });
     assert.equal(response.status, 200);
-    const expected = { ...fixture, deliveries: [newDelivery] };
+    const expected = { ...fixture, deliveries: [newDelivery], idCounters: { students: 2, practices: 1 } };
     assert.deepEqual(await response.json(), expected);
     assert.deepEqual(JSON.parse(await readFile(dataFile, "utf8")), expected);
     assert.deepEqual(await (await fetch(`${base}/api/data`)).json(), expected);
@@ -273,3 +274,131 @@ test("concurrent undo requests serialize and do not lose a concurrent POST", asy
     assert.deepEqual(stored.deliveries, [newDelivery]);
   });
 });
+
+const memberRequest = (base, collection, method, id, payload) => fetch(
+  `${base}/api/${collection}${id === undefined ? "" : `/${id}`}`, {
+    method, ...(payload === undefined ? {} : {
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    }),
+  });
+
+for (const [collection, payload, edited, foreignKey] of [
+  ["students", { name: "Clara", group: "A" }, { name: "Carla", group: "B" }, "studentId"],
+  ["practices", { title: "B", dueDate: "2026-03-05" }, { title: "C", dueDate: "2026-03-01" }, "practiceId"],
+]) {
+  test(`${collection}: all three routes return full persisted snapshots and cascade deliveries`, async () => {
+    await withServer(deliveryFixture, async (base, dataFile) => {
+      const expected = JSON.parse(deliveryFixture);
+      expected.idCounters = { students: 2, practices: 1 };
+      const id = expected.idCounters[collection] + 1;
+      const check = async (method, memberId, values) => {
+        const response = await memberRequest(base, collection, method, memberId, values);
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), expected);
+        assert.deepEqual(JSON.parse(await readFile(dataFile, "utf8")), expected);
+        assert.deepEqual(await (await fetch(`${base}/api/data`)).json(), expected);
+      };
+      expected.idCounters[collection] = id;
+      expected[collection].push({ id, ...payload });
+      await check("POST", undefined, payload);
+      expected[collection][expected[collection].length - 1] = { id, ...edited };
+      await check("PUT", id, edited);
+      const unrelatedMark = { studentId: 1, practiceId: collection === "practices" ? id : 1,
+        date: "2026-03-04" };
+      const marked = await postDelivery(base, JSON.stringify(unrelatedMark));
+      assert.equal(marked.status, 200);
+      expected.deliveries.push(unrelatedMark);
+      assert.deepEqual(await marked.json(), expected);
+      // Delete an existing marked member, preserving other collections and marks.
+      const deletedId = collection === "students" ? 2 : 1;
+      expected[collection] = expected[collection].filter((item) => item.id !== deletedId);
+      expected.deliveries = expected.deliveries.filter((delivery) => delivery[foreignKey] !== deletedId);
+      await check("DELETE", deletedId);
+    });
+  });
+
+  test(`${collection}: all error paths preserve exact legacy bytes and reject wrong methods`, async () => {
+    await withServer(deliveryFixture, async (base, dataFile) => {
+      const field = collection === "students" ? "name" : "title";
+      const cases = [
+        [404, "PUT", 999, payload], [404, "DELETE", 999],
+        [400, "POST", undefined, { ...payload, [field]: " " }],
+        [400, "POST", undefined, {}], [400, "POST", undefined, null],
+        [400, "POST", undefined, []],
+        [400, "PUT", 1, { ...payload, [field]: "" }],
+        [400, "DELETE", 1, {}],
+        ...["GET", "PUT", "DELETE", "PATCH", "OPTIONS"].map((method) => [405, method, undefined]),
+        ...["GET", "POST", "PATCH", "OPTIONS"].map((method) => [405, method, 1]),
+      ];
+      if (collection === "practices") {
+        for (const method of ["POST", "PUT"]) {
+          for (const dueDate of ["2026-13-45", "2026-02-29", "2026-04-31", "", undefined]) {
+            cases.push([400, method, method === "PUT" ? 1 : undefined, { ...payload, dueDate }]);
+          }
+        }
+      }
+      for (const [status, method, id, values] of cases) {
+        const response = await memberRequest(base, collection, method, id, values);
+        assert.equal(response.status, status, `${method} ${id} ${JSON.stringify(values)}`);
+        assert.equal(typeof (await response.json()).error, "string");
+        assert.equal(await readFile(dataFile, "utf8"), deliveryFixture);
+      }
+      for (const body of ["{broken", "", JSON.stringify({ ...payload, padding: "x".repeat(101 * 1024) })]) {
+        for (const suffix of ["", "/1"]) {
+          const response = await fetch(`${base}/api/${collection}${suffix}`, {
+            method: suffix ? "PUT" : "POST", body,
+          });
+          assert.equal(response.status, 400);
+          assert.equal(typeof (await response.json()).error, "string");
+          assert.equal(await readFile(dataFile, "utf8"), deliveryFixture);
+        }
+      }
+      const unknown = await fetch(`${base}/api/${collection}/1/unknown`);
+      assert.equal(unknown.status, 404);
+      assert.equal(typeof (await unknown.json()).error, "string");
+      const read = await fetch(`${base}/api/data`);
+      assert.deepEqual(await read.json(), JSON.parse(deliveryFixture));
+      assert.equal(await readFile(dataFile, "utf8"), deliveryFixture);
+    });
+  });
+
+  test(`${collection}: legacy highest deletion, delete-all and real server restart never reuse issued IDs`, async () => {
+    await withServer(deliveryFixture, async (base, dataFile) => {
+      const legacy = JSON.parse(deliveryFixture);
+      const highest = Math.max(...legacy[collection].map((item) => item.id));
+      const removed = await memberRequest(base, collection, "DELETE", highest);
+      assert.equal(removed.status, 200);
+      let data = await removed.json();
+      assert.equal(data.idCounters[collection], highest);
+      for (const item of data[collection]) {
+        assert.equal((await memberRequest(base, collection, "DELETE", item.id)).status, 200);
+      }
+      const restarted = createServer(dataFile);
+      await new Promise((done) => restarted.listen(0, "127.0.0.1", done));
+      const restartedBase = `http://127.0.0.1:${restarted.address().port}`;
+      try {
+        const added = await memberRequest(restartedBase, collection, "POST", undefined, payload);
+        assert.equal(added.status, 200);
+        data = await added.json();
+        assert.equal(data[collection][0].id, highest + 1);
+        assert.equal(data.idCounters[collection], highest + 1);
+        assert.deepEqual(JSON.parse(await readFile(dataFile, "utf8")), data);
+        // Delivery writes must preserve BOTH counters, even after deleting maxima.
+        const other = collection === "students" ? "practices" : "students";
+        if (!data[other].length) throw new Error("Missing counterpart");
+        const pair = { studentId: data.students[0].id, practiceId: data.practices[0].id,
+          date: "2026-03-04" };
+        const marked = await postDelivery(restartedBase, JSON.stringify(pair));
+        assert.equal(marked.status, 200);
+        assert.deepEqual((await marked.json()).idCounters, data.idCounters);
+        const undone = await fetch(`${restartedBase}/api/deliveries/${pair.studentId}/${pair.practiceId}`, { method: "DELETE" });
+        assert.equal(undone.status, 200);
+        assert.deepEqual((await undone.json()).idCounters, data.idCounters);
+        assert.deepEqual(JSON.parse(await readFile(dataFile, "utf8")).idCounters, data.idCounters);
+      } finally {
+        restarted.closeAllConnections?.();
+        await new Promise((done) => restarted.close(done));
+      }
+    });
+  });
+}

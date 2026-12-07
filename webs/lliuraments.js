@@ -1,6 +1,58 @@
 // Pure logic shared by the page and the server: no DOM, no fetch, no
 // filesystem. Plain objects in, plain values out.
 
+// Legacy snapshots gain additive high-water metadata only on successful writes.
+// IDs deleted before that metadata existed cannot be recovered.
+function withCounters(data) {
+  const idCounters = {};
+  for (const key of ["students", "practices"]) {
+    idCounters[key] = Math.max(0, data.idCounters?.[key] || 0,
+      ...data[key].map((item) => item.id));
+  }
+  return { ...data, idCounters };
+}
+
+function validText(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function changeMember(data, payload, collection, operation) {
+  const student = collection === "students";
+  const field = student ? "name" : "title";
+  const item = data[collection].find((entry) => entry.id === payload?.id);
+  if (operation !== "add" && !item) return { ok: false, error: "Unknown id" };
+  if (operation !== "delete" && (!validText(payload?.[field]) ||
+      (student ? payload.group !== undefined && typeof payload.group !== "string"
+        : isoDateToUtc(payload.dueDate) === null))) {
+    return { ok: false, error: "Invalid member payload" };
+  }
+  const next = withCounters(data); // Capture the maximum BEFORE deleting it.
+  if (operation === "delete") {
+    next[collection] = data[collection].filter((entry) => entry.id !== payload.id);
+    const foreignKey = student ? "studentId" : "practiceId";
+    next.deliveries = data.deliveries.filter((entry) => entry[foreignKey] !== payload.id);
+  } else {
+    const id = operation === "add" ? ++next.idCounters[collection] : item.id;
+    const updated = { ...item, id, [field]: payload[field].trim(),
+      ...(student ? { group: (payload.group || "").trim() } : { dueDate: payload.dueDate }) };
+    next[collection] = operation === "add" ? [...data[collection], updated]
+      : data[collection].map((entry) => entry.id === id ? updated : entry);
+  }
+  return { ok: true, data: next };
+}
+
+export const addStudent = (data, payload) => changeMember(data, payload, "students", "add");
+export const renameStudent = (data, payload) => changeMember(data, payload, "students", "edit");
+export const deleteStudent = (data, payload) => changeMember(data, payload, "students", "delete");
+export const addPractice = (data, payload) => changeMember(data, payload, "practices", "add");
+export const editPractice = (data, payload) => changeMember(data, payload, "practices", "edit");
+export const deletePractice = (data, payload) => changeMember(data, payload, "practices", "delete");
+
+export function deletionCount(data, collection, id) {
+  const key = collection === "students" ? "studentId" : "practiceId";
+  return data.deliveries.filter((delivery) => delivery[key] === id).length;
+}
+
 export function undoDelivery(data, payload) {
   const { studentId, practiceId } = payload || {};
   if (!data.students.some((student) => student.id === studentId) ||
@@ -11,7 +63,7 @@ export function undoDelivery(data, payload) {
   }
   return {
     ok: true,
-    data: { ...data, deliveries: data.deliveries.filter((delivery) =>
+    data: { ...withCounters(data), deliveries: data.deliveries.filter((delivery) =>
       delivery.studentId !== studentId || delivery.practiceId !== practiceId) },
   };
 }
@@ -37,7 +89,7 @@ export function markDelivery(data, payload) {
   }
   return {
     ok: true,
-    data: { ...data, deliveries: [...data.deliveries, { studentId, practiceId, date }] },
+    data: { ...withCounters(data), deliveries: [...data.deliveries, { studentId, practiceId, date }] },
   };
 }
 

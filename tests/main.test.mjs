@@ -24,7 +24,7 @@ const source = (await readFile(new URL("../webs/main.js", import.meta.url), "utf
   .replace(/import\s*\{[^}]*\}\s*from "\.\/lliuraments\.js";/, "");
 
 // Minimal DOM double: run the real page handlers and renderer without dependencies.
-async function page(saveStatus = 200, deliveries = []) {
+async function page(saveStatus = 200, deliveries = [], initial) {
   let activeElement;
   let opener;
   class Element {
@@ -34,6 +34,7 @@ async function page(saveStatus = 200, deliveries = []) {
       this.listeners = {};
       this.attributes = {};
       this.classList = { add() {} };
+      this.value = "";
     }
     append(...children) { this.children.push(...children); }
     replaceChildren(...children) { this.children = children; }
@@ -47,18 +48,16 @@ async function page(saveStatus = 200, deliveries = []) {
       this.listeners.close();
     }
   }
-  const ids = Object.fromEntries([
-    "matrix-content", "delivery-dialog", "delivery-date", "delivery-save",
-    "save-error", "delivery-cancel", "delivery-form",
-    "undo-dialog", "undo-details", "undo-delete", "undo-cancel", "undo-close",
-  ].map((id) => [id, new Element("div")]));
+  const html = await readFile(new URL("../webs/index.html", import.meta.url), "utf8");
+  const ids = Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)]
+    .map(([, id]) => [id, new Element("div")]));
   const descendants = (element) => [element, ...element.children.flatMap(descendants)];
   const document = {
     getElementById: (id) => ids[id] || descendants(ids["matrix-content"]).find((node) => node.id === id),
     createElement: (tag) => new Element(tag),
     createTextNode: (text) => Object.assign(new Element("#text"), { textContent: text }),
   };
-  const data = {
+  let data = initial || {
     students: [{ id: 1, name: "Aitana" }, { id: 2, name: "Biel" }],
     practices: [{ id: 1, title: "A" }, { id: 2, title: "B", dueDate: "2026-03-05" }],
     deliveries,
@@ -68,17 +67,32 @@ async function page(saveStatus = 200, deliveries = []) {
     requests.push({ url, options });
     if (url === "/api/data") return { ok: true, json: async () => data };
     if (saveStatus === "network") throw new Error("Offline");
+    if (saveStatus === 200) {
+      const member = url.match(/^\/api\/(students|practices)(?:\/(\d+))?$/);
+      if (member) {
+        const [, collection, id] = member;
+        const mutations = collection === "students"
+          ? { POST: logic.addStudent, PUT: logic.renameStudent, DELETE: logic.deleteStudent }
+          : { POST: logic.addPractice, PUT: logic.editPractice, DELETE: logic.deletePractice };
+        const result = mutations[options.method](data, {
+          ...(options.body ? JSON.parse(options.body) : {}), id: Number(id),
+        });
+        assert.equal(result.ok, true);
+        data = result.data;
+      } else {
+        data = options.method === "DELETE" ? { ...data, deliveries: [] }
+          : { ...data, deliveries: [JSON.parse(options.body)] };
+      }
+    }
     return {
       ok: saveStatus === 200,
-      json: async () => options.method === "DELETE"
-        ? { ...data, deliveries: [] }
-        : { ...data, deliveries: [JSON.parse(options.body)] },
+      json: async () => data,
     };
   };
   runInNewContext(source, { ...logic, document, fetch, Date });
   await new Promise(setImmediate);
   const nodes = () => descendants(ids["matrix-content"]);
-  const pending = nodes().filter((node) => node.tagName === "button").at(-1);
+  const pending = nodes().filter((node) => node.id?.startsWith("delivery-")).at(-1);
   const open = () => { pending.focus(); pending.listeners.click(); };
   return { ids, requests, nodes, pending, open, active: () => activeElement };
 }
@@ -97,7 +111,7 @@ for (const [date, label] of [["2026-03-05", "Lliurat"], ["2026-03-06", "Tard"]])
     assert.equal(focused.children.at(-1).textContent, logic.formatDate(date));
     assert.equal(focused.children.some((node) => node.tagName === "button"), false);
     assert.deepEqual(Object.keys(focused.listeners), ["click"]);
-    assert.equal(app.nodes().filter((node) => node.tagName === "button").length, 4);
+    assert.equal(app.nodes().filter((node) => node.id?.startsWith("delivery-")).length, 4);
     assert.equal(focused.attributes["aria-label"], `Biel · B · ${label} · ${logic.formatDate(date)}`);
     focused.listeners.click();
     assert.equal(app.ids["undo-dialog"].open, true);
@@ -189,4 +203,185 @@ for (const failure of [404, "network"]) {
     assert.equal(app.ids["save-error"].textContent, "No s'ha pogut desfer el lliurament.");
     assert.equal(app.ids["undo-delete"].disabled, false);
   });
+}
+
+const submit = (app, id) => app.ids[id].listeners.submit({ preventDefault() {} });
+const click = (app, id) => {
+  const button = app.ids[id] || app.nodes().find((node) => node.id === id);
+  assert.ok(button, id);
+  button.focus();
+  return button.listeners.click();
+};
+
+test("management uses native labelled forms and dialogs after the matrix", async () => {
+  const html = await readFile(new URL("../webs/index.html", import.meta.url), "utf8");
+  assert.ok(html.indexOf('id="management"') > html.indexOf('id="matrix"'));
+  for (const text of ["Gestió de la classe", "Nou alumne", "Nova pràctica", "Afegeix l'alumne", "Afegeix la pràctica", "Aquesta acció no es pot desfer."]) {
+    assert.ok(html.includes(text));
+  }
+  for (const prefix of ["student", "practice"]) {
+    assert.match(html, new RegExp(`<dialog id="${prefix}-edit-dialog"[^>]*aria-labelledby="${prefix}-edit-heading"`));
+  }
+  for (const [, id] of html.matchAll(/<input id="([^"]+)"/g)) {
+    assert.ok(html.includes(`<label for="${id}">`), id);
+  }
+});
+
+test("adding both kinds works from an empty class and clears forms only after full snapshot redraw", async () => {
+  const app = await page(200, [], { students: [], practices: [], deliveries: [] });
+  assert.ok(app.nodes().some((node) => node.textContent === "Encara no hi ha cap alumne o cap pràctica."));
+  assert.equal(app.ids.management.hidden, false);
+  app.ids["student-name"].value = "Clara";
+  app.ids["student-group"].value = "A";
+  await submit(app, "student-add-form");
+  assert.equal(app.requests[1].url, "/api/students");
+  assert.equal(app.requests[1].options.method, "POST");
+  assert.equal(app.ids["student-name"].value, "");
+  assert.equal(app.active(), app.ids["student-name"]);
+  // Remaining rows/columns can still be managed when the opposite list is empty.
+  assert.ok(app.nodes().some((node) => node.id === "student-edit-1"));
+  app.ids["practice-title"].value = "Nova";
+  app.ids["practice-due-date"].value = "2026-03-05";
+  await submit(app, "practice-add-form");
+  assert.equal(app.requests[2].url, "/api/practices");
+  assert.equal(app.requests[2].options.method, "POST");
+  assert.equal(app.ids["practice-title"].value, "");
+  assert.ok(app.nodes().some((node) => node.id === "delivery-1-1"));
+  assert.ok(app.nodes().some((node) => node.textContent === "0/1 · Lliurats: 0 · Tards: 0 · Pendents: 1"));
+  assert.ok(app.nodes().some((node) => node.className === "progress" && node.textContent.startsWith("Lliurades: 0/1 · 0 %")));
+  assert.equal(app.nodes().some((node) => node.className === "message empty"), false);
+});
+
+test("deleting the last student or practice preserves the empty message and remaining management actions", async () => {
+  for (const prefix of ["student", "practice"]) {
+    const app = await page(200, [], {
+      students: [{ id: 1, name: "Clara" }],
+      practices: [{ id: 1, title: "A", dueDate: "2026-03-05" }], deliveries: [],
+    });
+    click(app, `${prefix}-delete-1`);
+    assert.ok(app.ids["member-delete-details"].textContent.includes("Perdràs 0 lliuraments."));
+    await click(app, "member-delete-confirm");
+    assert.ok(app.nodes().some((node) => node.textContent === "Encara no hi ha cap alumne o cap pràctica."));
+    assert.equal(app.ids.management.hidden, false);
+    const other = prefix === "student" ? "practice" : "student";
+    assert.ok(app.nodes().some((node) => node.id === `${other}-edit-1`));
+  }
+});
+
+test("invalid dates send nothing from either practice form, and correction permits saving", async () => {
+  const app = await page();
+  app.ids["practice-title"].value = "Nova";
+  app.ids["practice-due-date"].value = "2026-13-45";
+  await submit(app, "practice-add-form");
+  assert.equal(app.requests.length, 1);
+  app.ids["practice-due-date"].value = "2026-03-05";
+  await submit(app, "practice-add-form");
+  assert.equal(app.requests.length, 2);
+  click(app, "practice-edit-3");
+  app.ids["practice-edit-due-date"].value = "2026-02-29";
+  await submit(app, "practice-edit-form");
+  assert.equal(app.requests.length, 2);
+  app.ids["practice-edit-due-date"].value = "2028-02-29";
+  await submit(app, "practice-edit-form");
+  assert.equal(app.requests.length, 3);
+  assert.ok(app.nodes().some((node) => node.className === "date" && node.textContent.startsWith("29/02/2028")));
+});
+
+for (const [prefix, field, value, collection] of [
+  ["student", "name", "Berta", "students"], ["practice", "title", "Romanes", "practices"],
+]) {
+  test(`${prefix}: edit prefill, Cancel/Escape without mutation, PUT and focus after redraw`, async () => {
+    const app = await page(200, marked);
+    const original = app.nodes();
+    for (const cancel of ["button", "Escape"]) {
+      click(app, `${prefix}-edit-2`);
+      assert.equal(app.ids[`${prefix}-edit-dialog`].open, true);
+      assert.equal(app.ids[`${prefix}-edit-${field}`].value, prefix === "student" ? "Biel" : "B");
+      if (prefix === "practice") assert.equal(app.ids["practice-edit-due-date"].value, "2026-03-05");
+      app.ids[`${prefix}-edit-${field}`].value = "Discarded";
+      if (cancel === "Escape") app.ids[`${prefix}-edit-dialog`].close();
+      else click(app, `${prefix}-edit-cancel`);
+      await submit(app, `${prefix}-edit-form`);
+      assert.equal(app.requests.length, 1);
+      assert.deepEqual(app.nodes(), original);
+      // The DOM double's explicit click focuses Cancel; native close restores opener.
+      assert.equal(app.active().id, `${prefix}-edit-2`);
+    }
+    click(app, `${prefix}-edit-2`);
+    app.ids[`${prefix}-edit-${field}`].value = value;
+    if (prefix === "practice") app.ids["practice-edit-due-date"].value = "2026-03-07";
+    await submit(app, `${prefix}-edit-form`);
+    assert.equal(app.requests[1].url, `/api/${collection}/2`);
+    assert.equal(app.requests[1].options.method, "PUT");
+    assert.equal(app.active().id, `${prefix}-edit-2`);
+    assert.ok(app.nodes().includes(app.active()));
+    assert.ok(app.nodes().some((node) => node.textContent === value));
+    if (prefix === "practice") {
+      assert.ok(app.nodes().some((node) => node.textContent === "1/2 · Lliurats: 1 · Tards: 0 · Pendents: 1"));
+      click(app, "practice-edit-2");
+      app.ids["practice-edit-due-date"].value = "2026-03-04";
+      await submit(app, "practice-edit-form");
+      assert.ok(app.nodes().some((node) => node.textContent === "1/2 · Lliurats: 0 · Tards: 1 · Pendents: 1"));
+    }
+  });
+
+  test(`${prefix}: delete counts, Cancel/Escape, confirmed cascade and focus`, async () => {
+    const app = await page(200, marked);
+    const original = app.nodes();
+    for (const cancel of ["button", "Escape"]) {
+      click(app, `${prefix}-delete-2`);
+      assert.ok(app.ids["member-delete-details"].textContent.includes("Perdràs 1 lliuraments."));
+      assert.ok(app.ids["member-delete-details"].textContent.includes(prefix === "student" ? "Biel" : "B"));
+      if (cancel === "Escape") app.ids["member-delete-dialog"].close();
+      else click(app, "member-delete-cancel");
+      await click(app, "member-delete-confirm");
+      assert.equal(app.requests.length, 1);
+      assert.deepEqual(app.nodes(), original);
+    }
+    click(app, `${prefix}-delete-2`);
+    await click(app, "member-delete-confirm");
+    assert.equal(app.requests[1].url, `/api/${collection}/2`);
+    assert.deepEqual(Object.keys(app.requests[1].options), ["method"]);
+    assert.equal(app.requests[1].options.method, "DELETE");
+    assert.equal(app.nodes().some((node) => node.id === `${prefix}-delete-2`), false);
+    assert.equal(app.active(), app.ids[`${prefix}-${field}`]);
+    assert.equal(app.nodes().some((node) => node.textContent === "Tard"), false);
+    assert.ok(app.nodes().some((node) => node.className === "progress" && node.textContent.startsWith("Lliurades: 0/")));
+  });
+
+  test(`${prefix}: invalid forms send nothing and remain usable`, async () => {
+    const app = await page();
+    app.ids[`${prefix}-${field}`].value = "  ";
+    await submit(app, `${prefix}-add-form`);
+    click(app, `${prefix}-edit-2`);
+    app.ids[`${prefix}-edit-${field}`].value = "  ";
+    await submit(app, `${prefix}-edit-form`);
+    assert.equal(app.requests.length, 1);
+    assert.equal(app.ids[`${prefix}-edit-dialog`].open, true);
+    assert.equal(app.ids["save-error"].textContent, "No s'ha pogut fer el canvi.");
+    assert.equal(app.ids[`${prefix}-edit-save`].disabled, undefined);
+  });
+
+  for (const failure of [400, 404, "network"]) {
+    for (const action of ["add", "edit", "delete"]) {
+      test(`${prefix}: ${action} ${failure} preserves the matrix and shows the exact error`, async () => {
+        const app = await page(failure, marked);
+        const original = app.nodes();
+        if (action === "add") {
+          app.ids[`${prefix}-${field}`].value = value;
+          if (prefix === "practice") app.ids["practice-due-date"].value = "2026-03-05";
+          await submit(app, `${prefix}-add-form`);
+          assert.equal(app.ids[`${prefix}-${field}`].value, value);
+        } else {
+          click(app, `${prefix}-${action}-2`);
+          if (action === "edit") await submit(app, `${prefix}-edit-form`);
+          else await click(app, "member-delete-confirm");
+        }
+        assert.equal(app.requests.length, 2);
+        assert.deepEqual(app.nodes(), original);
+        assert.equal(app.ids["save-error"].textContent, "No s'ha pogut fer el canvi.");
+        assert.equal(app.ids["save-error"].hidden, false);
+      });
+    }
+  }
 }
