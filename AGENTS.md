@@ -137,11 +137,23 @@ Two skills are available:
 ```
 lliuraments/
 ├── .agents/                  # agents, commands and project skills
+├── .gitignore                # ignores *.env and other local files
 ├── AGENTS.md                 # harness and project instructions
+├── README.md                 # Catalan user guide for the web app
 ├── opencode.json             # default agent and project permissions
 ├── PLAN.md                   # product plan and Markdown task board
+├── cli/                      # separate command-line program, no web server
+│   ├── README.md
+│   ├── package.json          # "type": "module"; start script
+│   ├── settings.env          # local settings, ignored by git
+│   ├── settings.env.example  # committed template for settings.env
+│   └── src/
+│       ├── app.js            # question parsing and function-calling loop
+│       ├── llm.js            # OpenAI-compatible chat completions call
+│       └── tools.js          # read-only tools and tool definitions
 ├── docs/
-│   └── tasks.json            # /next-task JSON board
+│   ├── tasks.json            # /next-task JSON board
+│   └── cli-exemple.md        # sample CLI transcript (Catalan)
 ├── tasks/
 │   └── TXX-*.md              # Markdown task specifications (T02–T06)
 ├── server.js                 # Node-only HTTP server (node:http, node:fs, ...)
@@ -163,7 +175,36 @@ lliuraments/
 - The web lives in `webs/`. No web file is created at the repository root.
 - The data lives in `data/lliuraments.json`, outside the web root.
 - The tests live in `tests/`, so `webs/` contains only what the browser loads.
-- The app starts with `npm start` and opens at <http://localhost:3000>.
+- The web app starts with `npm start` at the repository root and opens at
+  <http://localhost:3000>.
+- The CLI lives in `cli/` and is independent of the web app: it has its own
+  `package.json`, starts no server, and reads the same data file without writing
+  it. See [The CLI](#the-cli).
+
+## The CLI
+
+`cli/` is a separate command-line program for the Lliuraments data. It requires
+Node.js 20 or higher, uses ES modules and has no dependencies.
+
+- `cli/src/app.js` reads the question from `process.argv`, loads
+  `cli/settings.env`, and runs the function-calling loop (at most five model
+  calls).
+- `cli/src/llm.js` posts to the OpenAI-compatible `OPENAI_BASE_URL` with the
+  tool definitions from `cli/src/tools.js`.
+- `cli/src/tools.js` reads `data/lliuraments.json` on every call and never
+  writes it.
+- `cli/settings.env` holds the local configuration and is ignored by git through
+  the `*.env` rule. `cli/settings.env.example` is the committed template.
+
+Ask a question from inside `cli/`:
+
+```sh
+cd cli
+npm start -- "Quantes pràctiques té pendents Aitana?"
+```
+
+The CLI has no tests; `npm test` at the repository root covers only the web app
+and server.
 
 ## Validation
 
@@ -177,8 +218,11 @@ lliuraments/
 - A task is `"done"` only if the test suite passes. A failing test always means
   `REQUEST CHANGES`, even when the acceptance criteria look satisfied.
 - The orchestrator will not mark a task done while a test fails.
-- **Nobody runs `npm start`.** It starts a server that never terminates; the
-  reviewer and programmer use `npm test` instead.
+- **Nobody runs `npm start` at the repository root.** It starts a server that
+  never terminates; the reviewer and programmer use `npm test` instead.
+- The CLI's `npm start` inside `cli/` is different: it sends one request and
+  exits, but it needs valid model settings. Automated checks must not call it.
+- The CLI has no test suite; `npm test` at the root does not cover `cli/`.
 - No test may modify `data/lliuraments.json`; tests work on a temporary copy.
 
 ## Language
@@ -192,10 +236,13 @@ in Catalan:
 - `docs/tasks.json`, `PLAN.md` and the task specifications in `tasks/`;
 - commit messages.
 
-Only two things are in Catalan:
+Only these are in Catalan:
 
 - the text the end user sees in the web interface (including the delivery states
-  `Lliurat`, `Tard` and `Pendent`, and dates shown as `DD/MM/AAAA`), and
-- `README.md`.
+  `Lliurat`, `Tard` and `Pendent`, and dates shown as `DD/MM/AAAA`),
+- the root `README.md`, and
+- the sample CLI transcript in `docs/cli-exemple.md`.
+
+The CLI code, logs and `cli/README.md` are in English.
 
 Replies to the user are written in the user's own language.

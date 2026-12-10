@@ -1,0 +1,10 @@
+{
+  "name": "lliuraments-cli",
+  "version": "1.0.0",
+  "description": "Function calling CLI for the Lliuraments data",
+  "main": "src/app.js",
+  "type": "module",
+  "scripts": {
+    "start": "node ./src/app.js"
+  }
+}
