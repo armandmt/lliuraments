@@ -7,5 +7,11 @@
       "resource": "git push *",
       "effect": "ask"
     }
-  ]
+  ],
+  "mcp": {
+    "deliveries": {
+      "type": "local",
+      "command": ["node", ".agents/mcp/deliveries/server.js"]
+    }
+  }
 }

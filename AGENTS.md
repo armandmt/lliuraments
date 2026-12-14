@@ -116,8 +116,10 @@ Supporting files:
 
 ## OpenCode configuration
 
-`opencode.json` selects `build` as the default agent and requires approval for
-shell commands matching `git push *`. The three task commands select the
+`opencode.json` selects `build` as the default agent, requires approval for
+shell commands matching `git push *`, and registers the project-local
+`deliveries` MCP server as `{ "type": "local", "command": ["node",
+".agents/mcp/deliveries/server.js"] }`. The three task commands select the
 `orchestrator` agent explicitly. Agent definitions in `.agents/agents/` contain
 their own permissions; the programmer and reviewer run as subagents.
 
@@ -136,7 +138,17 @@ Two skills are available:
 
 ```
 lliuraments/
-├── .agents/                  # agents, commands and project skills
+├── .agents/                  # agents, commands, project skills and MCP server
+│   ├── agents/
+│   ├── commands/
+│   ├── mcp/
+│   │   └── deliveries/       # local MCP server for data/lliuraments.json
+│   │       ├── README.md
+│   │       ├── package.json  # "type": "module"; SDK + zod; test script
+│   │       ├── package-lock.json
+│   │       ├── server.js     # MCP tools, data access and exported logic
+│   │       └── server.test.js # node:test tests with sample data
+│   └── skills/
 ├── .gitignore                # ignores *.env and other local files
 ├── AGENTS.md                 # harness and project instructions
 ├── README.md                 # Catalan user guide for the web app
@@ -155,7 +167,7 @@ lliuraments/
 │   ├── tasks.json            # /next-task JSON board
 │   └── cli-exemple.md        # sample CLI transcript (Catalan)
 ├── tasks/
-│   └── TXX-*.md              # Markdown task specifications (T02–T06)
+│   └── TXX-*.md              # Markdown task specifications (T02–T07)
 ├── server.js                 # Node-only HTTP server (node:http, node:fs, ...)
 ├── package.json              # "type": "module"; scripts: start / test
 ├── data/
@@ -180,6 +192,9 @@ lliuraments/
 - The CLI lives in `cli/` and is independent of the web app: it has its own
   `package.json`, starts no server, and reads the same data file without writing
   it. See [The CLI](#the-cli).
+- The MCP server lives in `.agents/mcp/deliveries/` and is independent of the
+  web app: it has its own `package.json`, runs over stdio, and reads and writes
+  the same data file. See [The MCP server](#the-mcp-server).
 
 ## The CLI
 
@@ -206,10 +221,46 @@ npm start -- "Quantes pràctiques té pendents Aitana?"
 The CLI has no tests; `npm test` at the repository root covers only the web app
 and server.
 
+## The MCP server
+
+`.agents/mcp/deliveries/` is a separate local MCP server for the Lliuraments
+data. It requires Node.js, uses ES modules and its only dependencies are
+`@modelcontextprotocol/sdk` and `zod`. Install them with:
+
+```sh
+npm --prefix .agents/mcp/deliveries install
+```
+
+- `server.js` registers the tools `list_pending` (optional `group` filter),
+  `add_delivery` (`studentId`, `practiceId`, `date` in `YYYY-MM-DD`) and
+  `remove_delivery` (`studentId`, `practiceId`). Unlike the CLI, its tools can
+  write the data file.
+- The server resolves `data/lliuraments.json` from the `server.js` folder using
+  `import.meta.url`, not from the current working directory, so OpenCode can
+  launch it from another folder. The file keeps its existing structure and is
+  saved as JSON indented with two spaces.
+- `add_delivery` returns a clear tool error without saving when the student does
+  not exist, the practice does not exist, the date is not a real `YYYY-MM-DD`
+  date or the student has already delivered that practice. `remove_delivery`
+  returns an error when the delivery does not exist. Every error explains what
+  failed.
+- The logic is exported as functions that receive the data object as a
+  parameter: `listPending(data, group)`, `validateNewDelivery(data, delivery)`,
+  `addDelivery(data, delivery)` and `removeDelivery(data, delivery)` (plus
+  `validateDate(date)`). `server.test.js` tests them with `node:test` and
+  `node:assert` using in-memory sample data; it does not read or modify
+  `data/lliuraments.json`.
+
+Run the MCP tests with:
+
+```sh
+npm --prefix .agents/mcp/deliveries test
+```
+
 ## Validation
 
-- `npm test` runs `node --test`; there are no dependencies and no browser
-  required.
+- `npm test` at the repository root runs `node --test`; the root project has no
+  dependencies and the tests need no browser.
 - `tests/main.test.mjs` runs page code with `node:vm` and a minimal DOM double,
   and checks interface behaviour and delivered-badge contrast. Native browser
   and VoiceOver checks are separate; these tests do not replace them.
@@ -223,7 +274,16 @@ and server.
 - The CLI's `npm start` inside `cli/` is different: it sends one request and
   exits, but it needs valid model settings. Automated checks must not call it.
 - The CLI has no test suite; `npm test` at the root does not cover `cli/`.
-- No test may modify `data/lliuraments.json`; tests work on a temporary copy.
+- The MCP server has its own test suite: `npm --prefix
+  .agents/mcp/deliveries test` runs `node --test` on `server.test.js`; root
+  `npm test` does not cover it. Changes to the MCP server must keep this suite
+  green. Its tests use in-memory sample data and must not read or modify
+  `data/lliuraments.json`; only the MCP tools themselves write the data file.
+- The MCP server's `npm start` inside `.agents/mcp/deliveries/` starts a stdio
+  MCP server that waits for requests; automated checks must not call it. Use its
+  test command instead.
+- No test may modify `data/lliuraments.json`; root server tests work on a
+  temporary copy and MCP tests use in-memory sample data.
 
 ## Language
 
@@ -243,6 +303,15 @@ Only these are in Catalan:
 - the root `README.md`, and
 - the sample CLI transcript in `docs/cli-exemple.md`.
 
-The CLI code, logs and `cli/README.md` are in English.
+The CLI code, logs and `cli/README.md` are in English. The MCP server code,
+tests, tool names, error messages and `.agents/mcp/deliveries/README.md` are in
+English.
 
 Replies to the user are written in the user's own language.
+
+# MCPs
+- Deliveries MCP: project-local server in `.agents/mcp/deliveries/`, registered in `opencode.json`; it exposes `list_pending`, `add_delivery` and `remove_delivery` over `data/lliuraments.json`. See [The MCP server](#the-mcp-server).
+- GitHub MCP: configured globally; the token is read from ~/.secrets/github_token. Never write the token in any file.
+- Playwright MCP: available to inspect, debug and interact with websites.
+- Google Drive and Google Sheets MCPs: configured globally; act on my Google account with OAuth (drive scope). Creating files is allowed; every other Drive tool asks me first; sharing is denied.
+- Gmail MCP: configured globally (gmail.modify scope). Every Gmail tool asks me first, including sending; creating filters is denied.
