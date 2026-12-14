@@ -13,6 +13,7 @@ import {
   undoDelivery,
   addStudent, renameStudent, deleteStudent, addPractice, editPractice, deletePractice,
   deletionCount,
+  filterStudents,
 } from "../webs/lliuraments.js";
 
 test("statusOf is pending without a delivery", () => {
@@ -391,4 +392,89 @@ test("editing a deadline reclassifies existing deliveries without rewriting mark
   const marked = markDelivery(changed, { studentId: 1, practiceId: 1, date: "2026-03-03" }).data;
   assert.deepEqual(marked.idCounters, changed.idCounters);
   assert.deepEqual(undoDelivery(marked, { studentId: 1, practiceId: 1 }).data.idCounters, changed.idCounters);
+});
+
+const nameFixture = () => ({
+  students: [
+    { id: 1, name: "Aitana Ferrer", group: "A" },
+    { id: 2, name: "Clara Mas", group: "B" },
+    { id: 3, name: "Dídac Puig", group: "A" },
+    { id: 4, name: "Ester Solé", group: "B" },
+    { id: 5, name: "Muñoz", group: "C" },
+  ],
+  practices: [{ id: 1, title: "A", dueDate: "2026-03-05" }],
+  deliveries: [],
+});
+
+test("filterStudents matches substrings anywhere in the name", () => {
+  const data = nameFixture();
+  assert.deepEqual(filterStudents(data, "ferrer").map((student) => student.name),
+    ["Aitana Ferrer"]);
+  assert.deepEqual(filterStudents(data, "lara").map((student) => student.name),
+    ["Clara Mas"]);
+  assert.deepEqual(filterStudents(data, "puig").map((student) => student.name),
+    ["Dídac Puig"]);
+});
+
+test("filterStudents ignores case in both directions", () => {
+  const data = nameFixture();
+  for (const query of ["aitana", "AITANA", "AiTaNa"]) {
+    assert.deepEqual(filterStudents(data, query).map((student) => student.name),
+      ["Aitana Ferrer"], query);
+  }
+});
+
+test("filterStudents ignores accents in both directions", () => {
+  const data = nameFixture();
+  for (const query of ["didac", "didac ", "DÍDAC"]) {
+    assert.deepEqual(filterStudents(data, query).map((student) => student.name),
+      ["Dídac Puig"], query);
+  }
+  for (const query of ["sole", "SOLÉ", "Solé"]) {
+    assert.deepEqual(filterStudents(data, query).map((student) => student.name),
+      ["Ester Solé"], query);
+  }
+  assert.deepEqual(filterStudents(data, "munoz").map((student) => student.name), ["Muñoz"]);
+  // An accented query also matches a name written without the accent.
+  const plain = {
+    students: [{ id: 9, name: "Didac Puig" }, { id: 10, name: "Ester Sole" }],
+    practices: [],
+    deliveries: [],
+  };
+  assert.deepEqual(filterStudents(plain, "Dídac").map((student) => student.name),
+    ["Didac Puig"]);
+  assert.deepEqual(filterStudents(plain, "Solé").map((student) => student.name),
+    ["Ester Sole"]);
+});
+
+test("filterStudents keeps every student for a blank or missing query, in order", () => {
+  const data = nameFixture();
+  const original = structuredClone(data);
+  for (const query of ["", "   ", "\t", undefined, null, 42]) {
+    const visible = filterStudents(data, query);
+    assert.deepEqual(visible.map((student) => student.name),
+      data.students.map((student) => student.name));
+    assert.notEqual(visible, data.students);
+  }
+  assert.deepEqual(data, original);
+});
+
+test("filterStudents matches only the name, never the group or the id", () => {
+  const data = nameFixture();
+  assert.deepEqual(filterStudents(data, "B"), []);
+  assert.deepEqual(filterStudents(data, "3"), []);
+  assert.deepEqual(filterStudents(data, "zzz"), []);
+});
+
+test("filterStudents never modifies the snapshot", () => {
+  const data = freezeDeep(nameFixture());
+  const original = structuredClone(data);
+  assert.notEqual(filterStudents(data, ""), data.students);
+  const some = filterStudents(data, "cla");
+  assert.deepEqual(some.map((student) => student.name), ["Clara Mas"]);
+  assert.equal(some[0], data.students[1]);
+  assert.deepEqual(data, original);
+  assert.deepEqual(filterStudents(null, "cla"), []);
+  assert.deepEqual(filterStudents(undefined, ""), []);
+  assert.deepEqual(filterStudents({}, "cla"), []);
 });

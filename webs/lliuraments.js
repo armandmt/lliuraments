@@ -151,6 +151,25 @@ export function practiceProgress(data, practiceId) {
   return { handedIn, total, percentage };
 }
 
+// Lowercase, accent-free form of a name or a query, so "Dídac" matches "didac"
+// and "Solé" matches "sole". NFD splits a letter from its diacritic and the
+// Diacritic category removes the mark, which leaves the base letter.
+function searchKey(text) {
+  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+}
+
+// Students whose name contains the query, ignoring case and accents, in the
+// snapshot order. A blank or missing query keeps every student; a query that
+// matches nobody gives an empty array. Only the name is matched, never the
+// group or the id, and the snapshot is never modified.
+export function filterStudents(data, query) {
+  const students = Array.isArray(data && data.students) ? data.students : [];
+  const key = typeof query === "string" ? searchKey(query.trim()) : "";
+  if (!key) return [...students];
+  return students.filter((student) =>
+    typeof student?.name === "string" && searchKey(student.name).includes(key));
+}
+
 // Whole days from today to the due date; both are "YYYY-MM-DD". Positive when
 // the deadline is in the future, 0 on the deadline and negative once it has
 // passed. A malformed date gives null instead of throwing.

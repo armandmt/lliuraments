@@ -9,12 +9,17 @@ import {
   formatPercentage,
   formatDaysLeft,
   addStudent, renameStudent, addPractice, editPractice, deletionCount,
+  filterStudents,
 } from "./lliuraments.js";
 
 // Catalan labels for the end user; the logic layer stays English.
 const STATUS_LABELS = { delivered: "Lliurat", late: "Tard", pending: "Pendent" };
 
 const content = document.getElementById("matrix-content");
+const filterRow = document.getElementById("matrix-filter");
+const filterInput = document.getElementById("student-filter");
+const filterStatus = document.getElementById("filter-status");
+let filterQuery = "";
 const dialog = document.getElementById("delivery-dialog");
 const dateInput = document.getElementById("delivery-date");
 const saveButton = document.getElementById("delivery-save");
@@ -297,6 +302,13 @@ function progressCell(data, practice, today) {
   return td;
 }
 
+// The filter narrows the snapshot already loaded from /api/data: it sends no
+// request and leaves the data file untouched. Redrawing the rows is enough.
+filterInput.addEventListener("input", () => {
+  filterQuery = filterInput.value;
+  if (snapshot) renderMatrix(snapshot);
+});
+
 function renderMatrix(data) {
   const table = document.createElement("table");
   table.className = "matrix";
@@ -340,7 +352,10 @@ function renderMatrix(data) {
   }
 
   const tbody = document.createElement("tbody");
-  for (const student of data.students) {
+  // Only the students matching the filter get a row; the header and the
+  // Progrés footer stay in place.
+  const visible = filterStudents(data, filterQuery);
+  for (const student of visible) {
     const tr = document.createElement("tr");
     const name = document.createElement("th");
     name.scope = "row";
@@ -387,10 +402,19 @@ function renderMatrix(data) {
   scroller.className = "table-scroll";
   scroller.append(table);
   content.replaceChildren(scroller);
+
+  filterStatus.textContent = `Es mostren ${visible.length} de ${data.students.length} alumnes`;
+  if (visible.length === 0 && data.students.length > 0) {
+    const message = document.createElement("p");
+    message.className = "message empty";
+    message.textContent = "Cap alumne coincideix amb el filtre.";
+    content.append(message);
+  }
 }
 
 function render(data) {
   snapshot = data;
+  filterRow.hidden = false;
   document.getElementById("management").hidden = false;
   renderMatrix(data);
   if (data.students.length === 0 || data.practices.length === 0) {

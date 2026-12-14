@@ -128,6 +128,45 @@ footer {
   font-weight: 600;
 }
 
+.message.empty {
+  color: var(--text-muted);
+}
+
+/* Filter row above the matrix: a labelled search field and a live count. It
+   stays hidden until the snapshot has loaded. */
+.matrix-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.matrix-filter[hidden] {
+  display: none;
+}
+
+.matrix-filter label {
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.matrix-filter input {
+  flex: 1 1 220px;
+  max-width: 320px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+}
+
+.matrix-filter .filter-status {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
 /* The table is the centrepiece: compact rows, one line of content each. */
 .table-scroll {
   overflow-x: auto;

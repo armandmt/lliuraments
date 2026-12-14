@@ -36,13 +36,14 @@ test("GET /api/data answers 200 with the full snapshot", async () => {
     const response = await fetch(`${base}/api/data`);
     assert.equal(response.status, 200);
     const data = await response.json();
-    assert.deepEqual(Object.keys(data).sort(), ["deliveries", "practices", "students"]);
+    assert.deepEqual(Object.keys(data).sort(),
+      ["deliveries", "idCounters", "practices", "students"]);
     assert.ok(Array.isArray(data.practices));
     assert.ok(Array.isArray(data.students));
     assert.ok(Array.isArray(data.deliveries));
-    assert.equal(data.students.length, 5);
-    assert.equal(data.practices.length, 3);
-    assert.equal(data.deliveries.length, 8);
+    assert.equal(data.students.length, 6);
+    assert.equal(data.practices.length, 4);
+    assert.equal(data.deliveries.length, 13);
 
     // The file is read on every request: the copy is never modified.
     assert.equal(await readFile(dataFile, "utf8"), await readFile(realDataFile, "utf8"));

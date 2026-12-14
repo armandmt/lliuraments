@@ -385,3 +385,69 @@ for (const [prefix, field, value, collection] of [
     }
   }
 }
+
+const filterSnapshot = {
+  students: [
+    { id: 1, name: "Aitana Ferrer", group: "A" },
+    { id: 2, name: "Clara Mas", group: "B" },
+    { id: 3, name: "Dídac Puig", group: "A" },
+    { id: 4, name: "Ester Solé", group: "B" },
+  ],
+  practices: [{ id: 1, title: "A", dueDate: "2026-03-05" }],
+  deliveries: [{ studentId: 2, practiceId: 1, date: "2026-03-05" }],
+};
+
+test("the name filter narrows the matrix in place and clearing it restores every row", async () => {
+  const html = await readFile(new URL("../webs/index.html", import.meta.url), "utf8");
+  assert.ok(html.includes('<label for="student-filter">Filtra per nom</label>'));
+  assert.ok(html.indexOf('id="student-filter"') < html.indexOf('id="matrix-content"'));
+
+  const app = await page(200, [], structuredClone(filterSnapshot));
+  const names = () => app.nodes()
+    .filter((node) => node.className === "student-name")
+    .map((node) => node.textContent);
+  const filter = (value) => {
+    app.ids["student-filter"].value = value;
+    app.ids["student-filter"].listeners.input();
+  };
+  const everyName = ["Aitana Ferrer", "Clara Mas", "Dídac Puig", "Ester Solé"];
+
+  assert.equal(app.ids["matrix-filter"].hidden, false);
+  assert.deepEqual(names(), everyName);
+  assert.equal(app.ids["filter-status"].textContent, "Es mostren 4 de 4 alumnes");
+  assert.equal(app.requests.length, 1);
+  assert.equal(app.requests[0].url, "/api/data");
+
+  filter("cla");
+  assert.deepEqual(names(), ["Clara Mas"]);
+  assert.equal(app.ids["filter-status"].textContent, "Es mostren 1 de 4 alumnes");
+  // The visible row keeps its badge and Resum totals, and the header and the
+  // Progrés footer stay on screen.
+  assert.ok(app.nodes().some((node) => node.textContent === "Lliurat"));
+  assert.ok(app.nodes().some((node) => node.className === "summary" &&
+    node.textContent === "1/1 · Lliurats: 1 · Tards: 0 · Pendents: 0"));
+  assert.ok(app.nodes().some((node) => node.textContent === "Alumne"));
+  assert.ok(app.nodes().some((node) => node.textContent === "Progrés"));
+
+  filter("AITANA");
+  assert.deepEqual(names(), ["Aitana Ferrer"]);
+  filter("didac");
+  assert.deepEqual(names(), ["Dídac Puig"]);
+  filter("sole");
+  assert.deepEqual(names(), ["Ester Solé"]);
+  filter("ferrer");
+  assert.deepEqual(names(), ["Aitana Ferrer"]);
+
+  filter("zzz");
+  assert.deepEqual(names(), []);
+  assert.ok(app.nodes().some((node) => node.className === "message empty" &&
+    node.textContent === "Cap alumne coincideix amb el filtre."));
+  assert.equal(app.ids["filter-status"].textContent, "Es mostren 0 de 4 alumnes");
+
+  filter("");
+  assert.deepEqual(names(), everyName);
+  assert.equal(app.ids["filter-status"].textContent, "Es mostren 4 de 4 alumnes");
+  assert.equal(app.nodes().some((node) => node.className === "message empty"), false);
+  // Filtering is read-only: the only request is the initial GET /api/data.
+  assert.equal(app.requests.length, 1);
+});

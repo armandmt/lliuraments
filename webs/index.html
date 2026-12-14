@@ -13,6 +13,12 @@
 <main>
   <section id="matrix" class="card" aria-live="polite">
     <h2>Matriu de lliuraments</h2>
+    <div id="matrix-filter" class="matrix-filter" hidden>
+      <label for="student-filter">Filtra per nom</label>
+      <input id="student-filter" type="search" autocomplete="off" spellcheck="false"
+        aria-describedby="filter-status">
+      <p id="filter-status" class="filter-status" aria-live="polite"></p>
+    </div>
     <div id="matrix-content">
       <p class="message loading">Carregant les dades…</p>
     </div>
